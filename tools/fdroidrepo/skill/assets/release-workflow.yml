@@ -1,0 +1,95 @@
+# Snippet for a GitHub Actions release workflow: build the F-Droid repository
+# from the release APK and deploy it with GitHub Pages (Source: GitHub Actions).
+#
+# One-time setup (see the parent SKILL.md):
+#   * Repository secrets FDROID_REPO_KEY and FDROID_REPO_CERT (scripts/setup-key.sh)
+#   * Repo Settings -> Pages -> Build and deployment -> Source: GitHub Actions
+#   * App metadata at app.json, PNG icon at icon.png
+#   * Tool source at tools/fdroidrepo/ (github.com/zeront4e/fdroidrepo)
+#   * The APK build job produces dist/<release-apk-name>.apk and has the Android
+#     SDK build-tools (aapt2 + apksigner) and a JDK available.
+#
+# Adapt the job names, the prerelease gate, the APK path and the build-tools
+# path to your workflow. Third-party actions are pinned to commit SHAs (same
+# versions as used in umbralink). --keep 1 keeps only the latest version,
+# which is right when every deploy starts from an empty fdroid-site/.
+
+# --- inside the job that builds the APK (after the APK exists) --------------
+
+      - name: Build F-Droid repository
+        if: needs.version.outputs.prerelease == '0'
+        env:
+          FDROID_REPO_KEY: ${{ secrets.FDROID_REPO_KEY }}
+          FDROID_REPO_CERT: ${{ secrets.FDROID_REPO_CERT }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          ANDROID_BUILD_TOOLS: ${{ github.workspace }}/third_party/android/build-tools/34.0.0   # adapt
+        run: |
+          set -euo pipefail
+          if [ -z "${FDROID_REPO_KEY}" ] || [ -z "${FDROID_REPO_CERT}" ]; then
+            echo "::error::F-Droid repository secrets are missing (FDROID_REPO_KEY, FDROID_REPO_CERT). Run tools/fdroidrepo/scripts/setup-key.sh and add them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/fdroid-signing"
+          chmod 700 "$RUNNER_TEMP/fdroid-signing"
+          umask 077
+          printf '%s' "${FDROID_REPO_KEY}" | base64 -d > "$RUNNER_TEMP/fdroid-signing/repo-key.pk8"
+          printf '%s' "${FDROID_REPO_CERT}" | base64 -d > "$RUNNER_TEMP/fdroid-signing/repo-cert.pem"
+          # apksigner's launcher script needs java on PATH (adapt JAVA_HOME to your runner).
+          export JAVA_HOME="${JAVA_HOME:-$PWD/third_party/jdk}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          go -C tools/fdroidrepo build -o "$RUNNER_TEMP/fdroidrepo" .
+          "$RUNNER_TEMP/fdroidrepo" add \
+            --repo-dir fdroid-site/fdroid/repo \
+            --address "https://${REPO_OWNER}.github.io/${REPO_NAME}/fdroid/repo" \
+            --apk "dist/<release-apk-name>.apk" \
+            --metadata app.json \
+            --icon icon.png \
+            --key "$RUNNER_TEMP/fdroid-signing/repo-key.pk8" \
+            --cert "$RUNNER_TEMP/fdroid-signing/repo-cert.pem" \
+            --apksigner "$ANDROID_BUILD_TOOLS/apksigner" \
+            --keep 1
+
+      - name: Upload F-Droid repository
+        if: needs.version.outputs.prerelease == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fdroid-repo
+          path: fdroid-site
+          if-no-files-found: error
+
+# --- deploy job (only stable releases) --------------------------------------
+
+  publish-fdroid:
+    name: Publish F-Droid repository
+    needs: [version, build-android, release]
+    if: needs.version.outputs.prerelease == '0'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Download F-Droid repository artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: fdroid-repo
+          path: fdroid-site
+
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: fdroid-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

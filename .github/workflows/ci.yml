@@ -1,0 +1,110 @@
+name: CI
+
+# Runs on every push and pull request. Gates the source before it can reach a
+# release: formatting, vet, a race-detector test run of the pure-Go build, a
+# dependency vulnerability scan (govulncheck), and a compile check of the
+# unified CGO (GUI) build. The release workflow only builds artifacts; this
+# is where broken or vulnerable code is stopped.
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+
+# Every third-party action is pinned to the full commit SHA its version tag
+# resolves to (checked with `git ls-remote` on the action's repository), so a
+# re-pointed tag on the action's side cannot change what CI runs. To upgrade
+# an action, replace the SHA with the commit the tag now resolves to and keep
+# the "# vX" suffix as the human-readable label. The same SHAs are used by
+# the other workflows in this repository.
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    # The nogui build is pure Go and CGO-free: everything it does works on a
+    # bare runner with no system libraries, which makes it the cheap, fast
+    # gate. It covers every security-critical package (server, client,
+    # config, security, protocol, probe) — the unified build adds only the
+    # Fyne GUI on top, which is compile-checked in the gui job.
+    name: Checks (pure Go)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l cmd internal tools)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::unformatted files:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet -tags nogui ./...
+
+      - name: Build
+        run: go build -tags nogui ./...
+
+      - name: Test (race detector)
+        run: go test -race -count=1 -tags nogui ./...
+
+      # The F-Droid repository tool is a standalone Go module
+      # (github.com/zeront4e/fdroidrepo) under tools/fdroidrepo, so the root
+      # ./... patterns do not descend into it. Its tests use fake
+      # aapt2/apksigner helpers and need no Android toolchain.
+      - name: fdroidrepo tool (standalone module)
+        run: |
+          go -C tools/fdroidrepo vet ./...
+          go -C tools/fdroidrepo test -race -count=1 ./...
+          go -C tools/fdroidrepo build ./...
+
+      # Known-vulnerable dependency versions must not ship. The scan runs on
+      # the nogui variant: it type-checks the package graph, and the pure-Go
+      # graph contains every network/crypto dependency (quic-go,
+      # webtransport-go, certmagic, ...); the only thing excluded is the Fyne
+      # UI toolkit, which the GUI build does not share with the data plane.
+      # A finding here blocks the push.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 -tags=nogui ./...
+
+  gui:
+    # The unified binary compiles the Fyne GUI, a real CGO link: the GLFW
+    # backend compiles BOTH the X11 and the Wayland code paths, so the
+    # GL/X11 AND the Wayland/xkbcommon development headers are all required.
+    # This job proves the unified build still compiles on every change. The
+    # GUI's own test suite needs a display and is exercised on
+    # developer machines, not here.
+    name: Compile (unified GUI build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install GUI (Fyne) system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxcursor-dev libxrandr-dev \
+            libxinerama-dev libxi-dev libxxf86vm-dev \
+            libwayland-dev libxkbcommon-dev
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...

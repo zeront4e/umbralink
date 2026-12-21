@@ -1,0 +1,72 @@
+# umbralink CLIENT container — the SAME image as the server (deploy/docker/
+# compose.yml), run in the client role. It is an outbound-only peer: it dials
+# the server over QUIC/UDP and publishes NO ports. It reaches services exposed
+# by the server / other clients, and exposes its own local services to them.
+#
+#   docker compose -f deploy/docker/compose.client.yml up -d --build
+#   docker compose -f deploy/docker/compose.client.yml logs -f umbralink-client
+#
+# First boot generates deploy/docker/client-data/identity.json (the client's
+# composite Ed25519 + ML-DSA-65 identity, encrypted with UMBRALINK_PASSWORD)
+# and prints its Public
+# key + Key ID to the logs — then register the client on the server
+# (pre-register, or approve its join request in the web UI).
+#
+# UMBRALINK_PASSWORD is REQUIRED (the identity passphrase; env only — never
+# stored on disk, never on the command line). For the join flow, set
+# UMBRALINK_PATH to the server's /umbralink/<join-token>. The process you
+# tunnel must listen on 127.0.0.1:<port> in THIS container's network namespace
+# (see deploy/docker/DOCKER.md, "Client").
+name: umbralink-client
+
+services:
+  umbralink-client:
+    build:
+      # Same build as the server image (context is the repo root, so the
+      # repo-root .dockerignore applies).
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        VERSION: ${UMBRALINK_VERSION:-dev}
+    image: umbralink:local
+    container_name: umbralink-client
+    restart: unless-stopped
+    environment:
+      # Selects the client role in the shared image.
+      - UMBRALINK_ROLE=client
+      # The entrypoint starts as root only long enough to chown ./client-data
+      # to this user, then re-execs unprivileged. Set to your host UID/GID so
+      # the identity file is directly accessible from the host (default 1000).
+      - UMBRALINK_UID=${UMBRALINK_UID:-1000}
+      - UMBRALINK_GID=${UMBRALINK_GID:-1000}
+      # Client name — used only to create a fresh identity on first boot.
+      - UMBRALINK_CLIENT_NAME=${UMBRALINK_CLIENT_NAME:-client}
+      # Where the server is. Default port 443 (the domain); use 8443 for a
+      # direct-IP dial.
+      - UMBRALINK_SERVER_HOST=${UMBRALINK_SERVER_HOST:-vpn.example.com}
+      - UMBRALINK_SERVER_PORT=${UMBRALINK_SERVER_PORT:-443}
+      # Leave unset for a pre-registered client (it dials /umbralink). Set to
+      # /umbralink/<join-token> to request a join and wait for approval.
+      # - UMBRALINK_PATH=/umbralink/<join-token>
+      # Passphrase for the identity key (REQUIRED; env only).
+      - UMBRALINK_PASSWORD=${UMBRALINK_PASSWORD:?set UMBRALINK_PASSWORD (the identity passphrase)}
+      # Services THIS client exposes to the others, e.g. "web:9001/tcp,80/tcp".
+      # Where those services are reached locally defaults to 127.0.0.1 (i.e. the
+      # process must listen in THIS container). To expose a service that lives
+      # elsewhere, set UMBRALINK_SERVICE_ADDR to its address (a sibling container's
+      # name, or the Docker host gateway / host.docker.internal) instead of
+      # sharing a network namespace or using host networking.
+      - UMBRALINK_SERVICES=${UMBRALINK_SERVICES:-}
+      # - UMBRALINK_SERVICE_ADDR=app                        # a sibling container's name
+      # - UMBRALINK_SERVICE_ADDR=host.docker.internal       # a service on the host
+      # Optional TLS overrides (a Let's Encrypt server needs none of these):
+      # - UMBRALINK_PIN=<base64 leaf fingerprint>
+      # - UMBRALINK_CA=/path/to/ca.pem
+      # - UMBRALINK_INSECURE=1        (development only)
+      # - UMBRALINK_SERVER_NAME=<SNI> (dialling by IP)
+    volumes:
+      # The client's identity (and nothing else) lives here.
+      - ./client-data:/data
+    # No ports published: the client only dials out over QUIC/UDP.
+    # No healthcheck: nothing listens to probe — "is it connected" lives in
+    # the logs (look for "connected and authenticated.").

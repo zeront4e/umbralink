@@ -1,0 +1,17 @@
+{
+  "packageName": "com.example.app",
+  "name": "Example App",
+  "summary": "One line shown in the app list",
+  "description": "A longer description of the app. This is shown on the app's page in the F-Droid client.",
+  "license": "MIT",
+  "sourceCode": "https://example.com/example-app",
+  "issueTracker": "https://example.com/example-app/issues",
+  "webSite": "https://example.com",
+  "categories": ["Internet"],
+  "authorName": "Example Author",
+  "authorEmail": "author@example.com",
+  "authorWebSite": "https://example.com",
+  "donate": "",
+  "repoName": "Example Repo",
+  "repoDescription": "Android builds of Example App"
+}

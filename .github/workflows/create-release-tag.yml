@@ -1,0 +1,106 @@
+name: Create release tag
+
+# Manually create and push a git tag that matches the version configured in
+# internal/version/version.go (or an explicit version you type in). Pushing
+# that tag triggers the "Release" workflow, which builds every artifact and
+# opens a GitHub release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: >
+          Tag to create. Leave empty to use the version from
+          internal/version/version.go (a leading "v" is ignored, e.g. "v1.0.0" -> "1.0.0").
+        required: false
+        type: string
+
+# Third-party actions are pinned to the full commit SHA their version tag
+# resolves to (the same SHAs as in release.yml), so a re-pointed tag on the
+# action's side cannot change what this workflow runs.
+
+permissions:
+  contents: write
+
+jobs:
+  create-tag:
+    name: Create & push tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          # The version the configured source currently declares.
+          MODULE_VERSION="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' internal/version/version.go | head -1)"
+
+          # Prefer an explicit input, otherwise use the configured version.
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            VERSION="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
+            SOURCE="workflow input"
+          else
+            VERSION="${MODULE_VERSION}"
+            SOURCE="internal/version/version.go"
+          fi
+
+          # Tags are plain semver: drop an optional leading 'v'.
+          VERSION="${VERSION#v}"
+
+          if [ -n "${INPUT_VERSION:-}" ] && [ "$VERSION" != "${MODULE_VERSION#v}" ]; then
+            echo "::warning::Input version '$VERSION' differs from the version in internal/version/version.go ('${MODULE_VERSION}'). The tag (and the built binaries) will use '$VERSION'."
+          fi
+
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          printf 'source=%s\n' "$SOURCE" >> "$GITHUB_OUTPUT"
+          echo "Configured version: $VERSION (from $SOURCE)"
+
+      - name: Validate version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.+-]+)?$' || [[ "$VERSION" == *$'\n'* ]]; then
+            echo "::error::'$VERSION' is not a valid version. Expected MAJOR.MINOR.PATCH with an optional -prerelease suffix."
+            exit 1
+          fi
+          echo "Valid version: $VERSION"
+
+      - name: Refuse to overwrite an existing tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${VERSION}")" ]; then
+            echo "::error::Tag '${VERSION}' already exists on the remote. Delete it, or bump the version in internal/version/version.go and commit, then re-run."
+            exit 1
+          fi
+          echo "Tag '${VERSION}' does not exist yet."
+
+      - name: Create and push tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Release $VERSION"
+          # Push with the job token via a git extraHeader so this does not
+          # depend on how the checkout authenticated the remote. The token is
+          # NOT embedded in the remote URL: a token in a URL string can leak
+          # through shell history, process listings, and verbose output,
+          # while the GIT_CONFIG_* variables are read by git itself and are
+          # never echoed.
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader \
+          GIT_CONFIG_VALUE_0="Authorization: token ${GITHUB_TOKEN}" \
+            git push \
+            "https://github.com/${{ github.repository }}.git" \
+            "refs/tags/${VERSION}:refs/tags/${VERSION}"
+          echo "Pushed tag '${VERSION}' — the Release workflow will now build and publish."

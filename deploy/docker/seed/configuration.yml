@@ -1,0 +1,27 @@
+# umbralink server configuration (Docker seed).
+#
+# Copied to deploy/docker/data/configuration.yml by server-entrypoint.sh on
+# first container start (it replaces the join-path value with a fresh random token).
+# After the first start, edit deploy/docker/data/configuration.yml directly —
+# the server reloads it live, and only valid files are applied.
+#
+# See docs/configuration.example.yml / README.md for the full schema.
+
+server:
+  name: server
+  listen: 0.0.0.0:8443
+  subnet: 127.0.42.0/24
+  local-ip: 127.0.42.1
+  # Token for the non-public join endpoint "/umbralink/<token>" (replaced by
+  # the entrypoint with a fresh random token on first boot).
+  join-path: k7m3xw9q2vr5tz4a
+  key-expiry: 365d
+  tls:
+    # Let's Encrypt certificate, managed in-process (ACME, HTTP-01): the
+    # server obtains and renews it itself, so clients can rely on normal
+    # system trust (no pinning needed). The challenge is answered on
+    # acme-http-port (8081; the container maps host 80 to it), and the
+    # certificate assets live in /data/certmagic. The entrypoint replaces the
+    # acme-domain value with $UMBRALINK_DOMAIN on first boot.
+    acme-domain: vpn.example.com
+    acme-http-port: 8081

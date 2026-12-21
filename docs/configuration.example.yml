@@ -1,0 +1,207 @@
+# =============================================================================
+# umbralink server configuration - complete, commented example
+#
+# Every option supported by the server is shown below. To use it:
+#
+#   1. cp docs/configuration.example.yml configuration.yml
+#   2. Generate a key per device:   umbralink keygen -name alice -password secret
+#      (prints "Public key: <BASE64>" and a short "Key ID")
+#   3. Either paste each public key into the matching client entry below, or
+#      let the client dial the join endpoint (join-path) and approve the
+#      recorded join request in the web UI by its key ID.
+#   4. Run:  umbralink server -config configuration.yml
+#
+# The management web UI (default http://127.0.0.1:7243) only starts when a
+# password file exists and only binds loopback. `server init` creates one; for
+# an existing setup run `umbralink server webui-secret`. To reach the UI from
+# another machine, forward the port over SSH - the UI speaks plain HTTP and
+# refuses non-loopback binds unless the server is started with
+# -webui-allow-exposed (for containers publishing the port on host loopback).
+#
+# The server watches this file and reloads it atomically at runtime: the new
+# file is parsed and fully validated first, and only swapped in when valid -
+# an invalid edit leaves the previous configuration in effect.
+#
+# Durations accept 90d, 7w, 24h, 30m, or bare seconds (300).
+# =============================================================================
+
+server:
+  # Identifier clients use to address the server itself.
+  # Must match ^[a-z0-9][a-z0-9-]{0,62}$ (63 chars max). Default: "server"
+  name: server
+
+  # Host:port of the WebTransport (HTTP/3 over QUIC/TLS 1.3) endpoint.
+  # Default: "127.0.0.1:8443". Use 0.0.0.0 to accept remote connections.
+  listen: 0.0.0.0:8443
+
+  # Loopback subnet (CIDR inside 127.0.0.0/8, at most /30) that every peer's
+  # local IP must live in. Client local IPs and auto-assignment (web UI
+  # approve, `server client add`) are drawn from here. Default: 127.0.42.0/24
+  subnet: 127.0.42.0/24
+
+  # Loopback IP the server itself maps to on every client.
+  # Clients dial this IP + port to reach server-hosted services.
+  # Must be unique across all peers and inside `subnet`. When omitted it
+  # defaults to the first usable address of the subnet
+  # (127.0.42.1 for the default subnet).
+  local-ip: 127.0.42.1
+
+  # Client registrations older than this are rejected at authentication. The
+  # age is measured from the server-recorded registration time (each client's
+  # created-at, set when the client is added or its join request approved),
+  # so a stolen key cannot extend its own life; only legacy entries without
+  # created-at fall back to the timestamp the client claims. Default: 90d
+  key-expiry: 90d
+
+  # How long the server waits for a client's auth message after the hello.
+  # Default: 10s
+  auth-timeout: 10s
+
+  # Maximum number of concurrent client sessions. New connections beyond this
+  # are refused with 503 (Retry-After: 5) until a slot frees up, so a
+  # connection flood cannot exhaust server resources. Default: 512
+  max-sessions: 512
+
+  # Maximum number of simultaneous sessions one source IP may hold, so a
+  # single host cannot occupy every slot before it authenticates. Raise this
+  # if many clients share one NAT address. Default: 32
+  max-sessions-per-ip: 32
+
+  # How often the server probes its own services and reports their
+  # reachability to all connected clients (shown in the GUI).
+  # Default: 5s
+  service-probe-interval: 5s
+
+  # Token for the non-public join endpoint. A client with a validly signed
+  # (but not yet registered) key dials https://<server>/umbralink/<token>
+  # and is recorded as a pending join request that the admin approves or
+  # rejects in the web UI. The token must match ^[a-hjkmnp-tv-z2-9]{8,24}$.
+  #
+  # This example file deliberately ships with an EMPTY join-path: any token
+  # written here would be a publicly known endpoint. `umbralink server init`
+  # mints a fresh random token, writes it into the config, and prints the
+  # join endpoint once — run it (or set a token you generate yourself)
+  # before starting a real server.
+  #
+  # Semantics: when set, only the secret join path records join requests;
+  # the default path /umbralink serves registered clients only. When empty,
+  # join requests are also accepted on the default path /umbralink
+  # (back-compat) — i.e. this file is a schema reference, not a
+  # ready-to-run configuration.
+  join-path: ""
+
+  # How long a pending join request stays recorded before it is pruned.
+  # Default: 30d
+  join-request-expiry: 30d
+
+  tls:
+    # true: auto-generate a self-signed certificate at startup (the
+    # fingerprint is printed). false: load the cert/key below.
+    # Default: false (with no cert/key set, a self-signed cert is still
+    # generated).
+    self-signed: true
+
+    # Your own PEM certificate/key pair (used when self-signed is false):
+    # cert: /etc/umbralink/server.crt
+    # key: /etc/umbralink/server.key
+
+    # Let's Encrypt (ACME, HTTP-01) managed in-process: the server obtains
+    # and renews a real certificate for this domain itself, so clients can
+    # rely on normal system trust (no pinning). The certificate is issued at
+    # startup — if it cannot be issued (e.g. the domain does not resolve to
+    # this host yet, or port 80 is not reachable from the internet), the
+    # server refuses to start and retries. The ACME HTTP-01 challenge is
+    # answered by the server on acme-http-port (default 80). Mutually
+    # exclusive with self-signed and cert/key.
+    # acme-domain: vpn.example.com
+
+    # Optional contact address for the ACME account (Let's Encrypt
+    # expiration notices).
+    # acme-email: admin@example.com
+
+    # Port for the ACME HTTP-01 challenge (default 80). In an unprivileged
+    # container use a non-privileged port (e.g. 8081) and forward the host's
+    # port 80 to it.
+    # acme-http-port: 8081
+
+    # Lifetime of the generated self-signed certificate. Default: 24h
+    validity: 24h
+
+    # Optional subject alternative names for the generated certificate:
+    # dns-names:
+    #   - vpn.example.com
+    # ip-addresses:
+    #   - 192.168.1.10
+
+clients:
+  # One entry per device that may connect. public-key is the hybrid composite
+  # Ed25519 + ML-DSA-65 key token printed by `umbralink keygen` (or
+  # `umbralink server client add`), in the form
+  #   umbralink-key-v1:ed25519+ml-dsa-65:<base64>
+  # The token is long: paste it verbatim. A device that cannot sign with this
+  # key - or whose key is older than key-expiry - is dropped immediately.
+  - name: alice
+    # Optional free text, shown in the GUI.
+    description: "Alice's laptop"
+    # Unique loopback IP (inside server.subnet) this client maps to on the
+    # other clients. Other clients dial 127.0.42.2:<port> to reach alice's
+    # services.
+    local-ip: 127.0.42.2
+    public-key: "umbralink-key-v1:ed25519+ml-dsa-65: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"
+    # Server-recorded registration time (RFC 3339), used for the key-expiry
+    # check. Set automatically by `server client add` and by join-request
+    # approval; only edit it to deliberately reset/expire a client. If it is
+    # omitted (legacy file), the timestamp the client claims is used instead.
+    created-at: 2026-01-01T00:00:00Z
+
+  - name: bob
+    description: "Bob's phone"
+    local-ip: 127.0.42.3
+    public-key: "umbralink-key-v1:ed25519+ml-dsa-65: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"
+
+services:
+  # A service is a named set of local ports exposed by one peer (its
+  # "owner": the server's name or a client name). A peer listed in
+  # "access" can dial <owner's loopback ip>:<port> on its own machine and
+  # the traffic is tunneled to the owner's local port. The owner's process
+  # must actually listen on that port. A peer always reaches its own
+  # services, regardless of access.
+  - name: web
+    owner: server
+    description: "Server-hosted web app (listens on 127.0.0.1:80)"
+    # Optional icon: base64-encoded PNG, shown in the GUI next to the name.
+    icon: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    # Marks this as an HTTP (web) service. The client GUI and the server web
+    # UI then offer a browser button / link that opens it at
+    # http://<owner's loopback ip>:<first tcp port>/. Default: false.
+    http: true
+    ports:
+      - port: 80
+        protocol: tcp        # "tcp" or "udp"
+      - port: 53
+        protocol: udp
+    # Who may reach this service:
+    #   access: all            - everyone (default; "any" and "*" work too)
+    #   access: [alice, bob]   - explicit list of client names
+    #   access: alice          - a single client name
+    access: all
+    # Where the owner actually listens locally (an IP address). The owner
+    # dials this address when a tunneled connection arrives.
+    # Default: 127.0.0.1
+    # listen-address: 127.0.0.1
+
+  - name: api
+    owner: alice
+    description: "Alice's API - private to bob"
+    ports:
+      - port: 8000
+        protocol: tcp
+    access: [bob]            # only bob may reach alice's api
+
+  - name: game
+    owner: bob
+    description: "Bob's game server (UDP)"
+    ports:
+      - port: 27015
+        protocol: udp
+    access: all

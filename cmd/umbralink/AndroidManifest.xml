@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	umbralink Android manifest (used by the fyne CLI when building the GUI
+	client for Android). Notes:
+	  * "uses-sdk" and "android:icon" are synthesized by the packager and
+	    must NOT appear here.
+	  * The activity must be org.golang.app.GoNativeActivity and the
+	    android.app.lib_name must match the Go package dir name (umbralink).
+	  * android:versionCode / android:versionName are intentionally ABSENT
+	    here: the packager uses this custom manifest verbatim (it ignores
+	    -app-version / -app-build for a custom manifest), so
+	    build/build-android.sh injects them at build time from
+	    internal/version/version.go (or a pinned version on the command
+	    line) and restores this file afterwards — internal/version/version.go
+	    is the single source of truth for the version.
+	  * WAKE_LOCK + REQUEST_IGNORE_BATTERY_OPTIMIZATIONS back the
+	    background keep-alive (internal/keepalive).
+	  * The foreground service's android:foregroundServiceType attribute
+	    cannot be written by the Fyne CLI's manifest encoder (its resource
+	    table predates the attribute), so build-android.sh injects it into
+	    the compiled binary manifest via tools/manifestpatch (specialUse);
+	    the subtype <property> below is required for targetSdk 34+.
+-->
+<manifest
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	package="io.umbralink">
+
+	<!-- Signature-level permission protecting the exported trampoline
+	     components: only apps signed with the same key (i.e. this app) can
+	     send them intents. -->
+	<permission android:name="io.umbralink.permission.INTERNAL"
+		android:protectionLevel="signature" />
+
+	<application android:label="umbralink">
+		<!-- Trampoline activity that launches the system camera and receives its
+		     capture result (see android/CameraCaptureActivity.java, compiled and
+		     injected as classes2.dex by build-android.sh). It is launched via the
+		     private action io.umbralink.action.CAMERA_CAPTURE; exported must be
+		     true because an *implicit* intent (action-only, no component) cannot
+		     resolve a non-exported activity even within the same app (it would
+		     throw ActivityNotFoundException). The activity checks the calling
+		     uid (only the app itself may use it) and validates the "output"
+		     path, so the export is not a security hole.
+		     NOTE: it must come before GoNativeActivity — the Fyne mobile packager
+		     reads the LAST <activity> element and requires it to be GoNativeActivity. -->
+		<activity android:name=".CameraCaptureActivity"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar">
+			<intent-filter>
+				<action android:name="io.umbralink.action.CAMERA_CAPTURE" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</activity>
+
+		<!-- Translucent trampoline that requests the POST_NOTIFICATIONS runtime
+		     permission (Android 13+) so the foreground service's notification is
+		     visible. Launched explicitly by the service, finishes immediately
+		     (see android/NotificationPermissionActivity.java). NOTE: it must come
+		     before GoNativeActivity (the packager reads the LAST <activity>). -->
+		<activity android:name=".NotificationPermissionActivity"
+			android:exported="false"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+		<!-- Transparent trampoline the C bridge launches (via the verified
+		     Context.startActivity path, private action io.umbralink.action.FGS)
+		     to start/stop the foreground service: the C goroutine's partial
+		     android.* method tables cannot resolve startForegroundService, so
+		     the real service start happens here, on the main thread (see
+		     android/FgsBridgeActivity.java). It must come before
+		     GoNativeActivity (the packager reads the LAST <activity>).
+		     exported must be true because an implicit (action-only) intent
+		     cannot resolve a non-exported activity even within the same app; the
+		     activity checks the calling uid (only the app itself may use it). -->
+		<activity android:name=".FgsBridgeActivity"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar">
+			<intent-filter>
+				<action android:name="io.umbralink.action.FGS" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</activity>
+
+		<activity android:name="org.golang.app.GoNativeActivity"
+			android:label="umbralink"
+			android:configChanges="orientation|keyboardHidden|uiMode"
+			android:exported="true"
+			android:theme="@android:style/Theme">
+			<meta-data android:name="android.app.lib_name" android:value="umbralink" />
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+		</activity>
+
+		<receiver android:name="org.golang.app.FyneNotificationReceiver"
+			android:exported="false" />
+
+		<!-- Foreground service that keeps the relay process elevated (and shows
+		     the persistent notification) while the app is backgrounded; started
+		     on connect, stopped on disconnect (see
+		     android/UmbralinkForegroundService.java, compiled and injected as
+		     classes2.dex by build-android.sh). It is launched by an implicit
+		     action intent from the C bridge (internal/keepalive), so it must be
+		     exported; the actions are private to this app and onStartCommand
+		     rejects every caller whose uid is not the app's own. -->
+		<service android:name=".UmbralinkForegroundService"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL">
+			<intent-filter>
+				<action android:name="io.umbralink.action.FOREGROUND_START" />
+				<action android:name="io.umbralink.action.FOREGROUND_STOP" />
+			</intent-filter>
+			<!-- Subtype required for the specialUse foreground-service type on
+			     targetSdk 34+. -->
+			<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+				android:value="Keeps the umbralink background relay alive" />
+		</service>
+	</application>
+
+	<uses-permission android:name="android.permission.INTERNET" />
+	<uses-permission android:name="android.permission.WAKE_LOCK" />
+	<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+</manifest>

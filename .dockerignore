@@ -1,0 +1,26 @@
+# Keep the Docker build context small and free of local state/secrets.
+.git/
+.idea/
+.vscode/
+third_party/
+dist/
+deploy/docker/data/
+deploy/docker/client-data/
+/umbralink
+/umbralink-*
+/configuration.yml
+*.apk
+*.test
+*.out
+coverage.*
+*.key
+*.crt
+.DS_Store
+
+# Local/secret state that must never enter the Docker build context.
+deploy/homeserver/.env
+deploy/homeserver/.secrets/
+deploy/homeserver/.build/
+test/local/run/
+**/.env
+**/.env.*

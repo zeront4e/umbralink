@@ -1,0 +1,550 @@
+name: Release
+
+# Runs whenever a version tag is pushed (created by the "Create release tag"
+# workflow, or any tag of the form N.N.N / vN.N.N). Builds every artifact —
+# Linux amd64 (GUI + AppImage) and arm64 (headless) binaries, the Android
+# APK (version-suffixed), and the Docker image (published to ghcr.io) — then
+# opens a GitHub release with all the commits since the previous release.
+# Stable releases also publish the APK to the custom F-Droid repository
+# (GitHub Pages: tools/fdroidrepo generates and signs the index; see README).
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+      - 'v[0-9]*'
+  # Manual trigger: (re)run the full release for a specific tag. This is also
+  # how you recover a tag that was pushed before this workflow existed or
+  # while it was invalid — GitHub only reads the workflow at the tagged commit,
+  # so a later fix on main does not re-trigger an already-pushed tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to build and release, e.g. 1.0.0"
+        required: true
+        type: string
+
+# Every third-party action in this file is pinned to the full commit SHA its
+# version tag resolves to (checked with `git ls-remote` on the action's
+# repository), so a re-pointed tag on the action's side cannot change what a
+# release runs. To upgrade an action, replace the SHA with the commit the tag
+# now resolves to and keep the "# vX" suffix as the human-readable label. The
+# same SHAs are used by the other workflows in this repository.
+
+# Least privilege: build jobs only read the repository; write scopes are
+# granted per job below.
+permissions:
+  contents: read
+
+env:
+  # Package name used on ghcr.io — every artifact is named after the product.
+  IMAGE_NAME: umbralink
+
+jobs:
+  version:
+    name: Resolve version from tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - name: Resolve
+        id: v
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # A manual dispatch names an explicit tag; a tag push carries it in
+          # github.ref_name. Values arrive via env so shell metacharacters in
+          # a tag or dispatch input are never interpreted as shell code.
+          TAG="$INPUT_TAG"
+          [ -n "$TAG" ] || TAG="$REF_NAME"
+          case "$TAG" in
+            *$'\n'*|*' '*|*$'\t'*|'') echo "::error::invalid tag name"; exit 1 ;;
+          esac
+          # A tag may or may not carry a leading 'v'; the version never does.
+          VERSION="${TAG#v}"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.+-]+)?$'; then
+            echo "::error::'${TAG}' is not a semantic version (MAJOR.MINOR.PATCH). No release will be created."
+            exit 1
+          fi
+          # A version with a -suffix (e.g. 1.0.0-beta.1) is a pre-release.
+          if printf '%s' "$VERSION" | grep -q '\-'; then PR=1; else PR=0; fi
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          printf 'prerelease=%s\n' "$PR" >> "$GITHUB_OUTPUT"
+          echo "Tag '${TAG}' -> version '${VERSION}' (prerelease: ${PR})"
+
+  build-linux:
+    name: Build Linux (amd64 GUI + arm64)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      # The amd64 GUI build is a real CGO link. Fyne's GLFW backend compiles
+      # BOTH the X11 and the Wayland code paths, so the GL/X11 AND the
+      # Wayland/xkbcommon development headers are all required (missing
+      # wayland-client-core.h otherwise). If any cannot be resolved the script
+      # falls back to the headless binary for that arch, so a failure here
+      # degrades the artifact set rather than failing the release.
+      - name: Install GUI (Fyne) system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxcursor-dev libxrandr-dev \
+            libxinerama-dev libxi-dev libxxf86vm-dev \
+            libwayland-dev libxkbcommon-dev
+
+      # Cheap, dependency-free check of the source (pure Go, no CGO). Informational
+      # only: the build below is the real gate, so a vet warning must not block a
+      # release.
+      - name: Vet (headless)
+        continue-on-error: true
+        run: go vet -tags nogui ./...
+
+      - name: Build
+        run: ./build/build.sh --version "${{ needs.version.outputs.version }}" --arch both
+
+      - name: Show artifacts
+        run: ls -lh dist/
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux
+          # Upload the dist/ directory contents (basenames) so the artifact is
+          # flat; the release job downloads it straight to the workspace root.
+          path: dist
+          if-no-files-found: warn
+
+  build-android:
+    name: Build Android APK
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      # The toolchain (JDK, NDK, SDK, fyne CLI) is ~2 GB. Cache it so re-runs
+      # and later releases do not re-download everything.
+      - name: Cache Android toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            third_party/jdk
+            third_party/android
+            third_party/bin
+            third_party/.gopath
+            third_party/.gocache
+          key: android-${{ runner.os }}-${{ hashFiles('build/setup-android.sh') }}
+
+      - name: Install Android toolchain
+        run: ./build/setup-android.sh
+
+      # Android requires an integer versionCode that increases over time so
+      # installs keep upgrading in place. Derive it from the semantic version
+      # (1.2.3 -> 10203); fall back to 1 if it cannot be parsed.
+      - name: Compute versionCode
+        id: code
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          CORE="${VERSION%%-*}"
+          IFS=. read -r MAJ MIN PAT _ <<<"$CORE"
+          MAJ="${MAJ:-0}"; MIN="${MIN:-0}"; PAT="${PAT:-0}"
+          case "${MAJ}${MIN}${PAT}" in
+            ''|*[!0-9]*) CODE=1 ;;
+            *)
+              # MAJOR.MINOR.PATCH -> MAJ*10^7 + MIN*10^4 + PAT*10 + release(9)/pre(0).
+              # Reject out-of-range components instead of colliding silently.
+              if (( 10#$MAJ > 200 || 10#$MIN > 999 || 10#$PAT > 999 )); then
+                echo "::error::version components out of range for Android versionCode: $CORE"
+                exit 1
+              fi
+              if [ "$PRERELEASE" = "1" ]; then REL=0; else REL=9; fi
+              CODE=$(( 10#$MAJ * 10000000 + 10#$MIN * 10000 + 10#$PAT * 10 + REL ))
+              ;;
+          esac
+          printf 'code=%s\n' "$CODE" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$CODE for '${CORE}'"
+
+      # Decode the Android release signing key + certificate from the
+      # ANDROID_SIGNING_KEY / ANDROID_SIGNING_CERT repository secrets (generate
+      # them once with ./build/setup-signing-key.sh). These sign the APK itself
+      # (not the F-Droid index; that has its own key), so the published APK is
+      # not signed with the public Fyne debug key. Fail loudly when they are
+      # missing rather than ship a debug-signed release.
+      - name: Prepare Android signing key
+        env:
+          ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          ANDROID_SIGNING_CERT: ${{ secrets.ANDROID_SIGNING_CERT }}
+        run: |
+          # Never trace this step (set +x protects against debug xtrace), never
+          # echo the secrets, and unset them once they are decoded to
+          # 0600 files in a 0700 directory so child build tools never see them.
+          set +x
+          set -euo pipefail
+          if [ -z "${ANDROID_SIGNING_KEY}" ] || [ -z "${ANDROID_SIGNING_CERT}" ]; then
+            echo "::error::Android signing secrets are missing (ANDROID_SIGNING_KEY, ANDROID_SIGNING_CERT). Run ./build/setup-signing-key.sh and add both secrets under Settings -> Secrets and variables -> Actions (see README, Releasing)."
+            exit 1
+          fi
+          SIGN_DIR="$RUNNER_TEMP/android-signing"
+          rm -rf "$SIGN_DIR"
+          mkdir -p "$SIGN_DIR"
+          chmod 700 "$SIGN_DIR"
+          umask 077
+          printf '%s' "${ANDROID_SIGNING_KEY}" | base64 -d > "$SIGN_DIR/release-key.pk8"
+          printf '%s' "${ANDROID_SIGNING_CERT}" | base64 -d > "$SIGN_DIR/release-cert.pem"
+          chmod 600 "$SIGN_DIR/release-key.pk8" "$SIGN_DIR/release-cert.pem"
+          unset ANDROID_SIGNING_KEY ANDROID_SIGNING_CERT
+
+      - name: Build APK
+        run: |
+          ./build/build-android.sh \
+            --version "${{ needs.version.outputs.version }}" \
+            --build "${{ steps.code.outputs.code }}" \
+            --key "$RUNNER_TEMP/android-signing/release-key.pk8" \
+            --cert "$RUNNER_TEMP/android-signing/release-cert.pem"
+
+      # The signing key is only needed for the Build APK step above. Remove it
+      # immediately (even if the build failed) so it never lingers in the runner
+      # temp dir for later steps.
+      - name: Remove temporary Android signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/android-signing"
+
+      - name: Rename with version suffix
+        run: |
+          set -euo pipefail
+          mv dist/umbralink.apk "dist/umbralink-android-arm64-v${{ needs.version.outputs.version }}.apk"
+          ls -lh dist/
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android
+          path: dist
+          if-no-files-found: error
+
+      # Build the custom F-Droid repository (index-v2 + index-v1 + signed
+      # entry.jar/index-v1.jar + the APK copy) with the standalone
+      # tools/fdroidrepo tool. Only stable releases go into the F-Droid
+      # repository. The repository index is signed with the dedicated key from
+      # the FDROID_REPO_KEY / FDROID_REPO_CERT repository secrets (generate
+      # them once with ./tools/fdroidrepo/scripts/setup-key.sh). The site is
+      # deployed by the publish-fdroid job at
+      # https://<owner>.github.io/<repo>, so the repo files live under
+      # /fdroid/repo/ (the F-Droid client appends /fdroid/repo to the URL a
+      # user adds) and the index address is the same URL.
+      - name: Build F-Droid repository
+        if: needs.version.outputs.prerelease == '0'
+        env:
+          FDROID_REPO_KEY: ${{ secrets.FDROID_REPO_KEY }}
+          FDROID_REPO_CERT: ${{ secrets.FDROID_REPO_CERT }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          # Never trace this step (set +x protects against debug xtrace), never
+          # echo the secrets, and unset them once they are decoded to 0600 files
+          # in a 0700 directory so child build tools never see them. The EXIT
+          # trap removes the decoded key on success and on any failure.
+          set +x
+          set -euo pipefail
+          if [ -z "${FDROID_REPO_KEY}" ] || [ -z "${FDROID_REPO_CERT}" ]; then
+            echo "::error::F-Droid repository secrets are missing (FDROID_REPO_KEY, FDROID_REPO_CERT). Run ./tools/fdroidrepo/scripts/setup-key.sh and add both secrets under Settings -> Secrets and variables -> Actions (see README, Releasing)."
+            exit 1
+          fi
+          SIGN_DIR="$RUNNER_TEMP/fdroid-signing"
+          rm -rf "$SIGN_DIR"
+          trap 'rm -rf "$SIGN_DIR"' EXIT
+          mkdir -p "$SIGN_DIR"
+          chmod 700 "$SIGN_DIR"
+          umask 077
+          printf '%s' "${FDROID_REPO_KEY}" | base64 -d > "$SIGN_DIR/repo-key.pk8"
+          printf '%s' "${FDROID_REPO_CERT}" | base64 -d > "$SIGN_DIR/repo-cert.pem"
+          chmod 600 "$SIGN_DIR/repo-key.pk8" "$SIGN_DIR/repo-cert.pem"
+          unset FDROID_REPO_KEY FDROID_REPO_CERT
+          export JAVA_HOME="$PWD/third_party/jdk"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          go -C tools/fdroidrepo build -o "$RUNNER_TEMP/fdroidrepo" .
+          "$RUNNER_TEMP/fdroidrepo" add \
+            --repo-dir fdroid-site/fdroid/repo \
+            --address "https://${REPO_OWNER}.github.io/${REPO_NAME}/fdroid/repo" \
+            --apk "dist/umbralink-android-arm64-v${VERSION}.apk" \
+            --metadata build/fdroid/app.json \
+            --icon build/assets/umbralink-icon.png \
+            --key "$SIGN_DIR/repo-key.pk8" \
+            --cert "$SIGN_DIR/repo-cert.pem" \
+            --apksigner "$PWD/third_party/android/build-tools/34.0.0/apksigner" \
+            --keep 1
+          ls -lhR fdroid-site
+
+      - name: Upload F-Droid repository
+        if: needs.version.outputs.prerelease == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fdroid-repo
+          path: fdroid-site
+          if-no-files-found: error
+
+  publish-docker:
+    name: Build & push Docker image (ghcr.io)
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ needs.version.outputs.version }}
+            type=raw,value=latest
+            type=sha,prefix=
+
+      - name: Build & push image
+        id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # New ghcr packages can default to private; make this one public so the
+      # image is pullable without authentication. Done directly via the GitHub
+      # REST API (the actions/set-gh-package-visibility action no longer
+      # exists). Best-effort: never blocks the release — the image is already
+      # pushed, and on failure it prints where to set it by hand.
+      - name: Set package visibility to public
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -uo pipefail
+          api="https://api.github.com"
+          auth=( -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" )
+          # /user/packages for a user account, /orgs/{org}/packages for an org.
+          owner_type="$(curl -fsSL "${auth[@]}" "${api}/users/${OWNER}" 2>/dev/null \
+            | tr -d ' \n' | sed -n 's/.*"type":"\([A-Za-z]*\)".*/\1/p' || true)"
+          if [ "${owner_type}" = "Organization" ]; then
+            url="${api}/orgs/${OWNER}/packages/containers/${IMAGE_NAME}"
+          else
+            url="${api}/user/packages/containers/${IMAGE_NAME}"
+          fi
+          echo "Setting package visibility via ${url}"
+          if curl -fsSL -X PATCH "${auth[@]}" -H "Content-Type: application/json" \
+            -d '{"visibility":"public"}' "${url}" >/dev/null 2>&1; then
+            echo "ghcr package '${IMAGE_NAME}' is now public."
+          else
+            echo "::warning::Could not auto-set visibility. Make the image public manually: repo Settings -> Packages -> ${IMAGE_NAME} -> Settings -> Visibility -> Public."
+          fi
+
+      # Sign the pushed image (by its immutable digest) with a keyless
+      # signature: the runner's built-in token provides the identity (Fulcio)
+      # and the signature is anchored in the public transparency log (Rekor),
+      # so it can be verified by anyone with `cosign verify`. The image's
+      # registry credentials are the ones the docker login step stored. The
+      # cosign binary is pinned to a release and verified by SHA-256 before
+      # use — it is downloaded and executed on the runner, so an unverified
+      # one would be a code-execution path. Verification failing means the
+      # signature is missing or untrusted: that is a release blocker.
+      - name: Sign Docker image
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o cosign \
+            "https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64"
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign" \
+            | sha256sum --strict --check -
+          install -m 0755 cosign /usr/local/bin/cosign
+          image="ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
+          echo "Signing ${image}"
+          cosign sign "$image"
+          echo "Verifying ${image}"
+          cosign verify "$image" \
+            --certificate-identity-regexp "^https://github\\.com/${GITHUB_REPOSITORY}/\\.github/workflows/release\\.yml@refs/tags/.*$" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+
+  release:
+    name: Create GitHub release
+    needs: [version, build-linux, build-android, publish-docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      # Download only the artifacts we actually build, straight into the
+      # workspace root so release asset names are flat (no dist/linux/ prefix).
+      # Do NOT download "all": the Docker job (cache-to: type=gha) also uploads
+      # a buildx cache ("<owner>~<repo>~<run>.dockerbuild") that is not part of
+      # the release and is not reliably downloadable; a no-name download pulled
+      # it in and failed. Naming the two we want ignores the cache.
+      - name: Download linux artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux
+          path: .
+
+      - name: Download android artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android
+          path: .
+
+      - name: Generate checksums
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # Only the release artifacts (the repo root also holds umbralink.png,
+          # so match artifact names, not a bare "umbralink-*"). The AppImage may
+          # be absent if the GUI build fell back to headless.
+          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk )
+          [ "${#files[@]}" -ge 2 ] || { echo "expected at least the two linux binaries" >&2; exit 1; }
+          printf '%s\n' "${files[@]}" | xargs -d '\n' sha256sum > CHECKSUMS.txt
+          cat CHECKSUMS.txt
+
+      # Sign every release artifact with a keyless signature (Fulcio
+      # identity, Rekor transparency log): the runner's built-in token
+      # provides the identity, and anyone can later verify an artifact with
+      # `cosign verify-blob --bundle <file>.sig <file>`. The cosign binary is
+      # pinned to a release and verified by SHA-256 before use — it is
+      # downloaded and executed on the runner, so an unverified one would be
+      # a code-execution path. The .sig bundles and .cert files are published
+      # next to the artifacts below.
+      - name: Install cosign
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o cosign \
+            "https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64"
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign" \
+            | sha256sum --strict --check -
+          install -m 0755 cosign /usr/local/bin/cosign
+
+      - name: Sign release artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          for f in "${files[@]}"; do
+            cosign sign-blob "$f" --output-bundle "${f}.sig" --output-certificate "${f}.cert"
+          done
+          ls -lh ./*.sig ./*.cert
+
+      - name: Verify release artifact signatures
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          for f in "${files[@]}"; do
+            cosign verify-blob --bundle "${f}.sig" "$f" \
+              --certificate-identity-regexp "^https://github\\.com/${REPO}/\\.github/workflows/release\\.yml@refs/tags/.*$" \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+          done
+
+      - name: Publish release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: umbralink ${{ needs.version.outputs.version }}
+          # Auto-generate the notes from every commit since the previous
+          # release (all commits on the first release).
+          generate_release_notes: true
+          prerelease: ${{ needs.version.outputs.prerelease == '1' }}
+          draft: false
+          files: |
+            umbralink-linux-amd64
+            umbralink-linux-arm64
+            umbralink-*.AppImage
+            umbralink-*.apk
+            umbralink-*.sig
+            umbralink-*.cert
+            CHECKSUMS.txt
+            CHECKSUMS.txt.sig
+            CHECKSUMS.txt.cert
+
+  # Publish the F-Droid repository built by the build-android job to GitHub
+  # Pages. One-time repository setup: Settings -> Pages -> Build and
+  # deployment -> Source: GitHub Actions. Only stable releases are published
+  # (prereleases are skipped in both this job and the artifact build).
+  publish-fdroid:
+    name: Publish F-Droid repository (GitHub Pages)
+    needs: [version, build-android, release]
+    if: needs.version.outputs.prerelease == '0'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Download F-Droid repository artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: fdroid-repo
+          path: fdroid-site
+
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: fdroid-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

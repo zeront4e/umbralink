@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
+<title>umbralink — server</title>
+<!-- Applied before first paint from /app-theme.js (dark is the default;
+     the persisted light mode is restored by that tiny synchronous script). -->
+<script src="/app-theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img class="logo" src="/logo.png" alt="umbralink logo">
+    <div class="brand-text">
+      <h1>umbralink <span class="tag">server</span></h1>
+      <div id="server-info" class="muted">loading…</div>
+      <div id="join-endpoint" class="muted"></div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <a id="join-alert" class="join-alert hidden" href="#" title="View pending join requests"></a>
+    <button id="mode-toggle" class="mode-toggle" type="button" title="Toggle dark / light mode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      Dark
+    </button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="overview" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+    Overview</button>
+  <button data-tab="joins">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+    Join requests <span id="join-count" class="badge"></span></button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    Server settings</button>
+  <button data-tab="tls">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+    TLS</button>
+  <button data-tab="clients">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    Clients</button>
+  <button data-tab="services">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
+    Services</button>
+  <button data-tab="logs">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    Logs</button>
+  <button data-tab="advanced">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    Advanced (YAML)</button>
+</nav>
+
+<main>
+  <div id="restart-banner" class="banner hidden"></div>
+
+  <!-- Overview -->
+  <section id="tab-overview" class="tab active">
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Peers <span class="muted">(auto-refreshes)</span></h2>
+        <button id="regen-token">Regenerate join token</button>
+      </div>
+      <table>
+        <thead><tr><th>Peer</th><th>Local IP</th><th>Services</th></tr></thead>
+        <tbody id="peers-body"></tbody>
+      </table>
+    </section>
+  </section>
+
+  <!-- Join requests -->
+  <section id="tab-joins" class="tab">
+    <section class="card">
+      <h2>Join requests <span class="muted">(unregistered clients awaiting approval)</span></h2>
+      <table>
+        <thead><tr><th>Key ID</th><th>Name</th><th>Public key</th><th>Created</th><th>First seen</th><th>Attempts</th><th>Source</th><th></th></tr></thead>
+        <tbody id="join-body"><tr><td colspan="8" class="muted">none</td></tr></tbody>
+      </table>
+    </section>
+  </section>
+
+  <!-- Server settings -->
+  <section id="tab-settings" class="tab">
+    <section class="card">
+      <h2>Server settings</h2>
+      <div class="grid">
+        <div class="field"><label>Name</label><input id="s-name" placeholder="server"></div>
+        <div class="field"><label>Listen address <span class="req">requires restart</span></label><input id="s-listen" placeholder="0.0.0.0:8443"></div>
+        <div class="field"><label>Subnet</label><input id="s-subnet" placeholder="127.0.42.0/24"><div class="hint">CIDR inside 127.0.0.0/8, at most /30</div></div>
+        <div class="field"><label>Local IP</label><input id="s-local-ip" placeholder="127.0.42.1"></div>
+        <div class="field"><label>Key expiry</label><input id="s-key-expiry" placeholder="90d"><div class="hint">e.g. 90d, 24h, 30m</div></div>
+        <div class="field"><label>Auth timeout</label><input id="s-auth-timeout" placeholder="10s"></div>
+        <div class="field"><label>Service probe interval</label><input id="s-service-probe-interval" placeholder="5s"></div>
+        <div class="field"><label>Join request expiry</label><input id="s-join-request-expiry" placeholder="30d"></div>
+      </div>
+      <div class="field">
+        <label>Join path token</label>
+        <div class="iprow">
+          <input id="s-join-path" class="keyid" placeholder="(empty = default path /umbralink)">
+          <button type="button" id="regen-token-2" class="small">Generate</button>
+        </div>
+        <div class="hint">8–24 chars of a-hjkmnp-tv-z2-9. Empty means join requests are accepted on the default path.</div>
+      </div>
+      <div class="savebar"><button class="primary save-btn">Save</button><div class="status muted"></div></div>
+    </section>
+  </section>
+
+  <!-- TLS -->
+  <section id="tab-tls" class="tab">
+    <section class="card">
+      <h2>TLS certificate <span class="req">requires restart</span></h2>
+      <div class="field">
+        <label>Mode</label>
+        <div class="accessmode">
+          <label class="chk"><input type="radio" name="tls-mode" value="selfsigned"> Self-signed</label>
+          <label class="chk"><input type="radio" name="tls-mode" value="cert"> Certificate + key</label>
+          <label class="chk"><input type="radio" name="tls-mode" value="acme"> Let's Encrypt (ACME)</label>
+        </div>
+      </div>
+
+      <div class="tls-group tls-selfsigned">
+        <div class="grid">
+          <div class="field"><label>Validity</label><input id="t-validity" placeholder="24h"><div class="hint">lifetime of the generated cert</div></div>
+          <div class="field"><label>DNS names (comma separated)</label><input id="t-dns-names" placeholder="vpn.example.com"></div>
+          <div class="field"><label>IP addresses (comma separated)</label><input id="t-ip-addresses" placeholder="192.168.1.10"></div>
+        </div>
+      </div>
+
+      <div class="tls-group tls-cert">
+        <div class="grid">
+          <div class="field"><label>Certificate path</label><input id="t-cert" placeholder="/etc/umbralink/server.crt"></div>
+          <div class="field"><label>Key path</label><input id="t-key" placeholder="/etc/umbralink/server.key"></div>
+        </div>
+      </div>
+
+      <div class="tls-group tls-acme">
+        <div class="grid">
+          <div class="field"><label>ACME domain</label><input id="t-acme-domain" placeholder="vpn.example.com"></div>
+          <div class="field"><label>ACME email</label><input id="t-acme-email" placeholder="admin@example.com"></div>
+          <div class="field"><label>ACME HTTP-01 port</label><input id="t-acme-http-port" type="number" min="0" max="65535" placeholder="80"></div>
+        </div>
+        <div class="hint">Issued at startup; the server refuses to start if issuance fails. Mutually exclusive with self-signed / cert+key.</div>
+      </div>
+
+      <div class="savebar"><button class="primary save-btn">Save</button><div class="status muted"></div></div>
+    </section>
+  </section>
+
+  <!-- Clients -->
+  <section id="tab-clients" class="tab">
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Clients</h2>
+        <button id="add-client">Add client</button>
+      </div>
+      <table>
+        <thead><tr><th>Name</th><th>Description</th><th>Local IP</th><th>Public key</th><th>Created at</th><th></th></tr></thead>
+        <tbody id="clients-body"></tbody>
+      </table>
+      <div class="savebar"><button class="primary save-btn">Save</button><div class="status muted"></div></div>
+    </section>
+  </section>
+
+  <!-- Services -->
+  <section id="tab-services" class="tab">
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Services</h2>
+        <button id="add-service">Add service</button>
+      </div>
+      <div id="services-list"></div>
+      <div class="savebar"><button class="primary save-btn">Save</button><div class="status muted"></div></div>
+    </section>
+  </section>
+
+  <!-- Logs -->
+  <section id="tab-logs" class="tab">
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Server logs <span class="muted">(most recent lines, kept in memory)</span></h2>
+        <div class="row log-controls">
+          <select id="log-count" title="How many recent lines to show">
+            <option value="200">200 lines</option>
+            <option value="500">500 lines</option>
+            <option value="1000">1000 lines</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="log-auto" checked> auto-refresh</label>
+          <button id="log-refresh">Refresh</button>
+        </div>
+      </div>
+      <div id="log-total" class="muted mt10"></div>
+      <pre id="log-view" class="log-view"></pre>
+    </section>
+  </section>
+
+  <!-- Advanced -->
+  <section id="tab-advanced" class="tab">
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Configuration <span id="cfg-path" class="muted"></span></h2>
+        <div class="row">
+          <button id="reload">Reload from file</button>
+          <button id="save-yaml" class="primary">Save</button>
+        </div>
+      </div>
+      <textarea id="yaml" spellcheck="false" placeholder="loading…"></textarea>
+      <div id="status" class="muted"></div>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <strong>Protect this page:</strong> run <code>umbralink server webui-secret</code> to generate a
+    random password, or create a <code>server-webui-secret.txt</code> containing the hex
+    SHA&#8209;256 of the password next to the umbralink server binary (or in its working
+    directory). The page then requires HTTP basic auth (any username). The web UI refuses to
+    start without this file, and if it is deleted every request is refused
+    (503) until it is restored.
+  </div>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
