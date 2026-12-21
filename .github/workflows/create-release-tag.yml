@@ -86,8 +86,19 @@ jobs:
       - name: Create and push tag
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # The job token, bound from the context explicitly. With the
+          # repository's "Workflow permissions" setting on "No access" the
+          # token does not exist at all, and referencing the implicit
+          # GITHUB_TOKEN env var under `set -u` dies with a cryptic
+          # "unbound variable". Binding the context here turns that into
+          # the actionable error below.
+          JOB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ -z "$JOB_TOKEN" ]; then
+            echo "::error::The GITHUB_TOKEN is empty for this job: in this repository's Settings → Actions → General, 'Workflow permissions' must be set to 'Read and write permissions'. The current setting withholds the token entirely, and pushing a tag is impossible without it. Save the setting, then re-run this workflow."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$VERSION" -m "Release $VERSION"
@@ -99,7 +110,7 @@ jobs:
           # never echoed.
           GIT_CONFIG_COUNT=1 \
           GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader \
-          GIT_CONFIG_VALUE_0="Authorization: token ${GITHUB_TOKEN}" \
+          GIT_CONFIG_VALUE_0="Authorization: token ${JOB_TOKEN}" \
             git push \
             "https://github.com/${{ github.repository }}.git" \
             "refs/tags/${VERSION}:refs/tags/${VERSION}"
