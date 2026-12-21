@@ -102,16 +102,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$VERSION" -m "Release $VERSION"
-          # Push with the job token via a git extraHeader so this does not
-          # depend on how the checkout authenticated the remote. The token is
-          # NOT embedded in the remote URL: a token in a URL string can leak
-          # through shell history, process listings, and verbose output,
-          # while the GIT_CONFIG_* variables are read by git itself and are
-          # never echoed.
-          GIT_CONFIG_COUNT=1 \
-          GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader \
-          GIT_CONFIG_VALUE_0="Authorization: token ${JOB_TOKEN}" \
-            git push \
+          # Push with the authentication the Checkout step already
+          # configured: it stores the job token in the local git config for
+          # https://github.com/ (its "Setting up auth" step). Do NOT add a
+          # second Authorization header here (e.g. via
+          # http.https://github.com/.extraHeader): git would send both
+          # headers and GitHub rejects the request with
+          # 400 "Duplicate header: Authorization".
+          git push \
             "https://github.com/${{ github.repository }}.git" \
             "refs/tags/${VERSION}:refs/tags/${VERSION}"
           echo "Pushed tag '${VERSION}' — the Release workflow will now build and publish."
