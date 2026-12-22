@@ -184,13 +184,17 @@ const (
 // Keep-alive defaults and bounds. They are deliberately conservative for
 // mobile: an idle keep-alive session costs roughly 1-3 KB per minute (QUIC
 // keep-alive pings, the latency ping and the service-status refresh) plus a
-// radio wake-up every ~20 seconds, so the session is dropped after 10 idle
-// minutes unless the user chooses otherwise.
+// radio wake-up every ~20 seconds. The idle power-saving cutoff is OFF by
+// default (a session the user set up should just stay up; the background cost
+// is small), and the user can turn it on with a 10 minute window in the
+// Settings tab.
 const (
 	// DefaultKeepAlive enables background reconnection.
 	DefaultKeepAlive = true
-	// DefaultIdleDisconnect enables the idle power-saving cutoff.
-	DefaultIdleDisconnect = true
+	// DefaultIdleDisconnect leaves the idle power-saving cutoff disabled:
+	// an established session stays connected while idle instead of being
+	// dropped to save power (the user can enable it in Settings).
+	DefaultIdleDisconnect = false
 	// DefaultIdleTimeoutMinutes is the default idle window; "a few minutes"
 	// is too short for a browser the user stepped away from, ten minutes is
 	// the sweet spot between usability and battery.

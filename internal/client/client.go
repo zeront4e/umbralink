@@ -163,6 +163,10 @@ type Client struct {
 	closedCh  chan struct{}
 	userClose bool
 	closeErr  error // guarded by mu: the reason recorded by teardown
+	// dialed is set once the WebTransport dial was attempted (webtransport's
+	// Transport.Close touches state that only its Dial initializes, so closing
+	// the transport of a client that never dialed panics).
+	dialed atomic.Bool
 
 	// Activity bookkeeping for the idle watchdog (see activity.go). The
 	// timestamps are Unix nanoseconds; activeTunnels counts relays currently
@@ -190,6 +194,12 @@ type Client struct {
 	pingMu       sync.Mutex
 	pendingPings map[string]time.Time
 	lastRTT      atomic.Int64 // nanoseconds
+	// lastControl is when the last control-plane message was received (Unix
+	// nanoseconds; the handshake completion counts as one). pingLoop compares
+	// it against the ping cadence to detect a session whose QUIC transport is
+	// still alive but whose control stream stopped responding (a "zombie"
+	// session: stale topology/status in the UI, tunnels that go nowhere).
+	lastControl atomic.Int64
 
 	// Status probe throttling (see statusProbeLoop): the last reachability
 	// sent per "peer/service" and a kick channel used to probe immediately
@@ -337,6 +347,11 @@ func (c *Client) Connect(ctx context.Context) error {
 
 	c.peers.rebuild()
 
+	// webtransport's Transport.Close touches state that only its Dial
+	// initializes; mark the dial attempted so teardown can close the
+	// transport safely (a client that never dialed must not panic on Close).
+	c.dialed.Store(true)
+
 	rsp, sess, err := c.transport.Dial(ctx, c.URL(), nil)
 
 	if rsp != nil && (rsp.StatusCode == 404 || rsp.StatusCode == 401 || rsp.StatusCode == 403) {
@@ -479,6 +494,10 @@ func (c *Client) Connect(ctx context.Context) error {
 	// The handshake itself is the first activity: start the idle clock here
 	// rather than at construction (a slow first dial must not count as idle).
 	c.TouchActivity()
+
+	// ...and the first control-plane response: the liveness watchdog counts
+	// from the handshake answer, not from zero.
+	c.lastControl.Store(time.Now().UnixNano())
 
 	go c.readLoop(sess, str)
 	go c.acceptStreamsLoop(sess)
@@ -776,7 +795,10 @@ func (c *Client) teardown(closeErr error) {
 			_ = sess.CloseWithError(webtransport.SessionErrorCode(0), "closed")
 		}
 
-		if c.transport != nil {
+		// webtransport's Transport.Close only cancels an in-flight dial; it
+		// touches state Dial initializes, so it must not run for a client
+		// that never dialed (which would panic on a nil cancel).
+		if c.transport != nil && c.dialed.Load() {
 			_ = c.transport.Close()
 		}
 
@@ -842,6 +864,10 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 			closeErr = err
 			break
 		}
+
+		// Any control-plane message proves the session's control stream is
+		// still flowing; the liveness watchdog in pingLoop watches this.
+		c.lastControl.Store(time.Now().UnixNano())
 
 		switch env.Type {
 		case protocol.TypeTopology:
@@ -1115,7 +1141,13 @@ func (c *Client) pingInterval() time.Duration {
 	return pingIdleInterval
 }
 
-// pingLoop probes latency, slowing down when the link is idle.
+// pingLoop probes latency, slowing down when the link is idle. It is also the
+// control-plane liveness watchdog: if no control message (a pong, a topology
+// update, a service status, ...) arrives for several ping cycles, the QUIC
+// transport is still "alive" but the control stream has gone deaf — a zombie
+// session with a stale topology and service statuses in the UI and local
+// listeners dialing into a dead relay. It tears the session down so the
+// supervisor redials and re-receives the current topology and statuses.
 func (c *Client) pingLoop() {
 	for {
 		wait := c.pingInterval()
@@ -1140,9 +1172,42 @@ func (c *Client) pingLoop() {
 		c.pendingPings[string(seq)] = now
 		c.pingMu.Unlock()
 		if err := c.sendControl(protocol.TypePing, seq); err != nil {
+			// The control stream stopped accepting writes: the session is
+			// dead. teardown is once-guarded, so this is a no-op when the
+			// session already ended (a user close records nil instead).
+			c.teardown(err)
+
 			return
 		}
+
+		c.watchControlLiveness(wait)
 	}
+}
+
+// watchControlLiveness closes the session when the control plane has been
+// silent for several ping cycles. Pongs are control messages, so a healthy
+// session refreshes lastControl within one cycle; silence means the server —
+// or the path to it — stopped answering without the QUIC transport noticing
+// (a half-open network, a stuck stream after a Wi-Fi/sleep transition). The
+// window follows the current cadence: three cycles is about 6 s while the
+// tunnel is in use and about 90 s when it is idle (matching the slow idle
+// ping, which a mobile radio should not wake more often).
+func (c *Client) watchControlLiveness(cycle time.Duration) {
+	last := c.lastControl.Load()
+
+	if last == 0 {
+		return
+	}
+
+	since := time.Since(time.Unix(0, last))
+
+	if since <= 3*cycle {
+		return
+	}
+
+	c.log.Printf("no control response from the server for %s; closing the session to redial", since.Round(time.Second))
+
+	c.teardown(fmt.Errorf("no control response from the server for %s", since.Round(time.Second)))
 }
 
 // prunePendingPingsLocked drops replies that can no longer matter. The caller

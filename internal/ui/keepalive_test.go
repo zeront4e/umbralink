@@ -66,8 +66,12 @@ func TestConnectionSettingsPersist(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	if !got.KeepAliveEnabled() || !got.IdleDisconnectEnabled() {
-		t.Fatal("default keep-alive / idle perferences did not round-trip")
+	if !got.KeepAliveEnabled() {
+		t.Fatal("default keep-alive preference did not round-trip")
+	}
+
+	if got.IdleDisconnectEnabled() {
+		t.Fatal("default idle-disconnect preference did not round-trip as off")
 	}
 }
 

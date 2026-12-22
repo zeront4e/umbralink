@@ -30,6 +30,7 @@ import (
 
 	"github.com/zeront4e/umbralink/internal/client"
 	"github.com/zeront4e/umbralink/internal/logbook"
+	"github.com/zeront4e/umbralink/internal/platform"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
 	"github.com/zeront4e/umbralink/internal/version"
@@ -863,15 +864,17 @@ func (r *resizeReporter) Resize(size fyne.Size) {
 
 // onCanvasResized switches the app between the regular (wide) and compact
 // (phone / portrait) layouts as the window width crosses narrowWidth, so a
-// portrait phone gets a non-overflowing, usable UI. It is safe to call with a
-// zero size (a not-yet-shown window): nothing is done until a real width
-// arrives.
+// portrait phone gets a non-overflowing, usable UI. On Android the compact
+// layout is the only one (the wide layout does not work properly on-device),
+// so a wide screen or landscape orientation never switches it off. It is safe
+// to call with a zero size (a not-yet-shown window): nothing is done until a
+// real width arrives.
 func (a *App) onCanvasResized(size fyne.Size) {
 	if size.Width == 0 {
 		return
 	}
 
-	compact := size.Width < narrowWidth
+	compact := platform.IsAndroid() || size.Width < narrowWidth
 
 	if compact == a.compact {
 		return

@@ -15,6 +15,11 @@ import (
 	"github.com/zeront4e/umbralink/internal/keepalive"
 )
 
+// IsAndroid reports whether the app runs on Android (the gomobile build).
+func IsAndroid() bool {
+	return true
+}
+
 // TempDir returns a directory the app can reliably write scratch files to.
 // os.TempDir() resolves to /tmp on Android, which is owned by shell and not
 // writable by the app, so the app's private files dir is used instead.

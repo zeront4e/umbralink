@@ -7,9 +7,9 @@ import (
 )
 
 // TestSettingsKeepAliveDefaults pins the defaults a settings.json written by
-// an older version gets: keep-alive ON, idle cutoff ON after 10 minutes, a 30
-// second maximum reconnect delay. A missing field must never silently disable
-// the safety nets.
+// an older version gets: keep-alive ON, idle cutoff OFF (it must be opted in
+// explicitly), a 10 minute idle window, a 30 second maximum reconnect delay.
+// A missing field must never silently disable the safety nets.
 func TestSettingsKeepAliveDefaults(t *testing.T) {
 	var st Settings
 
@@ -17,8 +17,8 @@ func TestSettingsKeepAliveDefaults(t *testing.T) {
 		t.Error("KeepAliveEnabled = false, want the default (true)")
 	}
 
-	if !st.IdleDisconnectEnabled() {
-		t.Error("IdleDisconnectEnabled = false, want the default (true)")
+	if st.IdleDisconnectEnabled() {
+		t.Error("IdleDisconnectEnabled = true, want the default (false)")
 	}
 
 	if got, want := st.IdleTimeout(), 10*time.Minute; got != want {
@@ -29,8 +29,8 @@ func TestSettingsKeepAliveDefaults(t *testing.T) {
 		t.Errorf("ReconnectMaxDelay = %s, want %s", got, want)
 	}
 
-	if got, want := st.EffectiveIdleTimeout(), 10*time.Minute; got != want {
-		t.Errorf("EffectiveIdleTimeout = %s, want %s", got, want)
+	if got := st.EffectiveIdleTimeout(); got != 0 {
+		t.Errorf("EffectiveIdleTimeout = %s, want 0 (the cutoff is off by default)", got)
 	}
 }
 

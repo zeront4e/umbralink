@@ -122,12 +122,15 @@ its own, with a quick first retry and an exponential backoff capped by
 **Settings → Connection → Maximum reconnect delay** (default 30s). Rejected/expired keys, a wrong join path and TLS verification failures are *not* retried — the app says why and stops. The unlocked identity is kept in memory for the process lifetime, so reconnects and later manual connects need no passphrase prompt.
 
 Power saving is symmetric: while the app is in the foreground the idle cutoff
-is suspended, once it is backgrounded, a session with **no application using a
-tunneled port and no peer using one of your services** is closed after the idle
-window (default 10 minutes), and the Android wake lock / foreground service are
-released. The next time the app is in the foreground the cached entry
-reconnects (unless the user disconnected explicitly). Open tunnels — even a
-quiet one — count as "in use" and keep the session alive.
+is suspended, and once it is backgrounded **with the cutoff enabled**, a
+session with **no application using a tunneled port and no peer using one of
+your services** is closed after the idle window (default 10 minutes), and the
+Android wake lock / foreground service are released. The next time the app is
+in the foreground the cached entry reconnects (unless the user disconnected
+explicitly). Open tunnels — even a quiet one — count as "in use" and keep the
+session alive. The cutoff is **off by default**: an established session simply
+stays up while idle (the background cost is the 1–3 KB per minute noted
+below); turn it on in Settings to drop idle sessions and let the device sleep.
 
 Idle traffic is intentionally low: the reachability probes only report
 *changes* (plus a 60s refresh), the latency ping slows from 2s to 30s when
@@ -143,7 +146,7 @@ These controls are under **Settings → Connection** and are saved in `settings.
 | Setting | Default | Meaning |
 |---|---|---|
 | Keep connection alive | on | Reconnect after network drops and hold the Android wake lock / foreground service. Turn it off to keep the session only while the app is open (no background elevation, no automatic reconnect). |
-| Disconnect when idle | on | Release the connection after the idle window when nothing uses it. |
+| Disconnect when idle | off | Opt-in power saving: release the connection after the idle window when nothing uses it. Off by default so an idle session just stays connected. |
 | Idle timeout | 10 minutes | The window (1–1440 minutes). |
 | Maximum reconnect delay | 30 seconds | Cap for the exponential retry delay (5–600 seconds), the first retry is quick. |
 

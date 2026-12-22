@@ -36,20 +36,43 @@ func trustLine(info client.PeerInfo) string {
 	}
 }
 
-// trustLabel renders the trust line with a state-colored icon.
+// trustLabel renders the trust line with a state color: a verified peer gets
+// plain neutral text and no icon (the old state dot was confused with the
+// peer's online/offline dot); an unverified peer gets orange warning text with
+// a warning triangle; a changed key gets the same treatment in the error
+// color. The text is a RichText segment with a themed ColorName, so the color
+// is re-resolved automatically when the theme mode is toggled (no tab rebuild
+// needed).
 func trustLabel(info client.PeerInfo) fyne.CanvasObject {
-	name := theme.ColorNameForeground
+	var (
+		icon   fyne.CanvasObject
+		colorN = theme.ColorNameForeground
+	)
 
 	switch info.State {
 	case client.TrustVerified:
-		name = theme.ColorNameSuccess
+		// Neutral text, no icon.
 	case client.TrustChanged:
-		name = theme.ColorNameError
+		colorN = theme.ColorNameError
+		icon = laColoredIcon("peer-trust-changed", laExclamationTriangleSVG, theme.ColorNameError)
+	default:
+		colorN = theme.ColorNameWarning
+		icon = laColoredIcon("peer-trust-unverified", laExclamationTriangleSVG, theme.ColorNameWarning)
 	}
 
-	icon := laColoredIcon("peer-trust-"+string(info.State), laDotSVG, name)
+	style := widget.RichTextStyleInline
 
-	return container.NewBorder(nil, nil, icon, nil, wrappingLabel(trustLine(info)))
+	style.ColorName = colorN
+	style.Alignment = fyne.TextAlignLeading
+
+	line := widget.NewRichText(&widget.TextSegment{
+		Text:  trustLine(info),
+		Style: style,
+	})
+
+	line.Wrapping = fyne.TextWrapWord
+
+	return container.NewBorder(nil, nil, icon, nil, line)
 }
 
 // peerHeader renders one member's header: the online/offline dot and the

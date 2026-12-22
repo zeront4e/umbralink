@@ -32,7 +32,13 @@ type listenerMgr struct {
 	localUDP map[string]*localUDPSocket
 	// bind errors for UI display, keyed by "ip:port/proto"
 	bindErrs map[string]error
-	closed   bool
+	// bindRetryPending marks the debounced re-apply scheduled after a failed
+	// bind, so a port that frees up moments later is picked up without
+	// waiting for the next topology broadcast; bindRetries counts the
+	// consecutive failures per key (capped, see maxBindRetries).
+	bindRetryPending bool
+	bindRetries      map[string]int
+	closed           bool
 	// connSem admits at most maxTunneledConns concurrent local connections
 	// being forwarded into the session.
 	connSem chan struct{}
@@ -52,6 +58,15 @@ const maxTunneledConns = 256
 // the client bind, so a malicious server cannot exhaust file descriptors.
 const maxLocalListeners = 2048
 
+// bindRetryDelay is how long a failed bind waits before the current topology
+// is re-applied (a transient "port in use" from a just-closed process).
+const bindRetryDelay = 2 * time.Second
+
+// maxBindRetries is the number of consecutive bind retries per key before the
+// client gives up on its own (a port held by another process will not free
+// up on its own) — the next topology broadcast still re-applies it.
+const maxBindRetries = 5
+
 type localUDPSocket struct {
 	uc       *net.UDPConn
 	src      string // source peer this socket is dedicated to
@@ -67,14 +82,15 @@ func localUDPKey(srcPeer string, port int) string {
 
 func newListenerMgr(c *Client) *listenerMgr {
 	return &listenerMgr{
-		c:        c,
-		tcp:      make(map[string]net.Listener),
-		udp:      make(map[string]*net.UDPConn),
-		tcpOwner: make(map[string]string),
-		udpOwner: make(map[string]string),
-		localUDP: make(map[string]*localUDPSocket),
-		bindErrs: make(map[string]error),
-		connSem:  make(chan struct{}, maxTunneledConns),
+		c:           c,
+		tcp:         make(map[string]net.Listener),
+		udp:         make(map[string]*net.UDPConn),
+		tcpOwner:    make(map[string]string),
+		udpOwner:    make(map[string]string),
+		localUDP:    make(map[string]*localUDPSocket),
+		bindErrs:    make(map[string]error),
+		bindRetries: make(map[string]int),
+		connSem:     make(chan struct{}, maxTunneledConns),
 	}
 }
 
@@ -210,12 +226,16 @@ func (m *listenerMgr) apply(top protocol.Topology) {
 		}
 	}
 
-	// Close listeners that are no longer needed.
+	// Close listeners that are no longer needed (and drop their stale bind
+	// errors / retry counters so the UI does not keep reporting a port that
+	// is no longer part of the topology).
 	for key, l := range m.tcp {
 		if _, ok := desired[key]; !ok {
 			_ = l.Close()
 			delete(m.tcp, key)
 			delete(m.tcpOwner, key)
+			delete(m.bindErrs, key)
+			delete(m.bindRetries, key)
 		}
 	}
 
@@ -224,6 +244,22 @@ func (m *listenerMgr) apply(top protocol.Topology) {
 			_ = uc.Close()
 			delete(m.udp, key)
 			delete(m.udpOwner, key)
+			delete(m.bindErrs, key)
+			delete(m.bindRetries, key)
+		}
+	}
+
+	// A key whose bind never succeeded has no listener in the maps above but
+	// may still carry a stale error / retry counter: drop it too.
+	for key := range m.bindErrs {
+		if _, ok := desired[key]; !ok {
+			delete(m.bindErrs, key)
+		}
+	}
+
+	for key := range m.bindRetries {
+		if _, ok := desired[key]; !ok {
+			delete(m.bindRetries, key)
 		}
 	}
 
@@ -249,10 +285,12 @@ func (m *listenerMgr) bindTCP(peerID, ip string, port int, key string) {
 	if err != nil {
 		m.bindErrs[key] = err
 		m.c.log.Printf("bind %s failed: %v", key, err)
+		m.noteBindFailureLocked(key)
 		return
 	}
 
 	delete(m.bindErrs, key)
+	delete(m.bindRetries, key)
 
 	m.tcp[key] = l
 	m.c.log.Printf("listening on %s -> %s:%d/tcp", key, peerID, port)
@@ -266,15 +304,60 @@ func (m *listenerMgr) bindUDP(peerID, ip string, port int, key string) {
 	if err != nil {
 		m.bindErrs[key] = err
 		m.c.log.Printf("bind %s failed: %v", key, err)
+		m.noteBindFailureLocked(key)
 		return
 	}
 
 	delete(m.bindErrs, key)
+	delete(m.bindRetries, key)
 
 	m.udp[key] = uc
 	m.c.log.Printf("listening on %s -> %s:%d/udp", key, peerID, port)
 
 	go m.udpReadLoop(uc, peerID, port, key)
+}
+
+// noteBindFailureLocked counts the consecutive bind failures for a key and
+// schedules the debounced re-apply while the key is still within its retry
+// budget. The caller holds m.mu.
+func (m *listenerMgr) noteBindFailureLocked(key string) {
+	m.bindRetries[key]++
+
+	if m.bindRetries[key] > maxBindRetries {
+		return
+	}
+
+	m.scheduleBindRetryLocked()
+}
+
+// scheduleBindRetryLocked schedules one re-apply of the current topology
+// after a short delay, so a bind that failed because the port was still held
+// by a dying process is retried without waiting for the next topology
+// broadcast. The caller holds m.mu.
+func (m *listenerMgr) scheduleBindRetryLocked() {
+	if m.closed || m.bindRetryPending {
+		return
+	}
+
+	m.bindRetryPending = true
+
+	go func() {
+		time.Sleep(bindRetryDelay)
+
+		m.mu.Lock()
+
+		m.bindRetryPending = false
+
+		closed := m.closed
+
+		m.mu.Unlock()
+
+		if closed {
+			return
+		}
+
+		m.c.listeners.apply(m.c.Topology())
+	}()
 }
 
 func (m *listenerMgr) acceptLoop(l net.Listener, peerID string, port int, key string) {
@@ -479,6 +562,7 @@ func (m *listenerMgr) teardown() {
 	m.tcpOwner = make(map[string]string)
 	m.udpOwner = make(map[string]string)
 	m.localUDP = make(map[string]*localUDPSocket)
+	m.bindRetries = make(map[string]int)
 }
 
 func (m *listenerMgr) bindErrors() map[string]error {
