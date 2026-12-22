@@ -152,7 +152,10 @@ Rough idle cost while connected (to size the defaults): the QUIC keep‑alive an
 
 Releases are driven by a **version tag** that matches the version in
 [`internal/version/version.go`](internal/version/version.go). Two GitHub Actions
-workflows in [`.github/workflows/`](.github/workflows/) do the work:
+workflows in [`.github/workflows/`](.github/workflows/) do the work. All the
+**repository-level settings** they depend on (workflow permissions, secrets,
+Pages source, the `github-pages` environment's tag rule) are documented in
+[`.github/workflows/README.md`](.github/workflows/README.md):
 
 1. **`Create release tag`** (manual) — on *Actions → Create release tag → Run
    workflow* it reads the version from `internal/version/version.go` (or an
