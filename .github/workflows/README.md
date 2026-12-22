@@ -53,7 +53,7 @@ the certificate fingerprints). The keys are secrets and stay out of git
 (`android-signing/`, `fdroid-repo-signing/` are gitignored); the release
 signing key is the app's identity to Android/F-Droid, so keep it stable —
 rotating it forces existing installs to uninstall before upgrading.
-Full background: the main *README → Releasing*.
+Full background: [`docs/RELEASES.md`](../../docs/RELEASES.md).
 
 ### 3. Pages source: GitHub Actions
 
