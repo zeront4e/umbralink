@@ -78,7 +78,7 @@ jobs:
           echo "Tag '${TAG}' -> version '${VERSION}' (prerelease: ${PR})"
 
   build-linux:
-    name: Build Linux (amd64 GUI + arm64)
+    name: Build Linux (amd64 GUI + headless, arm64)
     needs: version
     runs-on: ubuntu-latest
     steps:
@@ -455,9 +455,10 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           # Only the release artifacts (the repo root also holds umbralink.png,
-          # so match artifact names, not a bare "umbralink-*"). The AppImage may
-          # be absent if the GUI build fell back to headless.
-          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk )
+          # so match artifact names, not a bare "umbralink-*"). The AppImage and
+          # the -headless twin may be absent if the GUI build fell back to
+          # headless.
+          files=( umbralink-linux-amd64 umbralink-linux-amd64-headless* umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk )
           [ "${#files[@]}" -ge 2 ] || { echo "expected at least the two linux binaries" >&2; exit 1; }
           printf '%s\n' "${files[@]}" | xargs -d '\n' sha256sum > CHECKSUMS.txt
           cat CHECKSUMS.txt
@@ -485,7 +486,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          files=( umbralink-linux-amd64 umbralink-linux-amd64-headless* umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
           for f in "${files[@]}"; do
             # cosign v3 writes the whole verification material (signature,
             # certificate, Rekor entry) into the --bundle file; the v2
@@ -501,7 +502,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          files=( umbralink-linux-amd64 umbralink-linux-amd64-headless* umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
           for f in "${files[@]}"; do
             # Verify against this run's exact certificate identity: the workflow
             # URL with the run's ref appended (a tag trigger ends in @refs/tags/...,
@@ -526,6 +527,7 @@ jobs:
           draft: false
           files: |
             umbralink-linux-amd64
+            umbralink-linux-amd64-headless
             umbralink-linux-arm64
             umbralink-*.AppImage
             umbralink-*.apk

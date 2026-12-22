@@ -105,6 +105,15 @@ machines fails with a manifest-not-found error.
    `https://zeront4e.github.io/umbralink` as the repository address (the
    client appends `/fdroid/repo`).
 
+   The Linux release assets: `umbralink-linux-amd64` (the CGO/Fyne GUI
+   build), `umbralink-linux-amd64-headless` (the pure‑Go twin of an arch that
+   also got the GUI build — `deploy/client/setup.sh` installs this one, since
+   a headless client box has no OpenGL/X11 runtime libraries and the GUI
+   binary cannot even run there), `umbralink-linux-arm64` (pure Go), the
+   portable `umbralink-<version>-<abi>.AppImage` launcher(s), the Android
+   `.apk`, and `CHECKSUMS.txt` (the `.sig` bundles are published too but are
+   not listed in it — the bundles sign the artifacts, they are not artifacts).
+
 ## Signing (what the pipeline attests)
 
 * **Docker image + release artifacts** are signed keylessly with

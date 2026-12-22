@@ -55,6 +55,59 @@ umbralink client -headless -host vpn.example.com -pin <FINGERPRINT> -password se
                 -service app:9000/tcp,53/udp
 ```
 
+## As a systemd user service (Linux, one line)
+
+To run the headless client on a box that is up at boot, `deploy/client/setup.sh`
+(no root, no Go — everything under your `$HOME`) installs the release's
+pure‑Go **headless** asset for your architecture (`umbralink-linux-<arch>-headless`
+— the plain amd64 asset is the CGO/Fyne GUI build, which cannot even run on a
+machine without the OpenGL/X11 runtime libraries) and sets it up as a systemd
+**user** service:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zeront4e/umbralink/main/deploy/client/setup.sh -o umbralink-setup.sh && bash umbralink-setup.sh
+```
+
+The script checks for a newer release (downloading only with consent, and
+verifying the SHA‑256 against the release's `CHECKSUMS.txt` before the old
+binary is replaced), creates the client identity with `umbralink keygen` when
+there is none yet, writes the unit file, and enables the service plus
+lingering (so it starts at boot, not only at login — when enabling lingering
+needs root, it prints the exact command). With the user's explicit consent it
+stores the identity passphrase in `~/.config/umbralink/service.env` (mode
+`0600`, loaded via `EnvironmentFile=`) — without that file autostart is
+impossible, since at boot there is no terminal to prompt. The unit itself
+contains no secret.
+
+Everything the user owns for umbralink ends up in one directory —
+`~/.config/umbralink/` (the script installs itself there as `setup.sh`,
+next to `identity.json`, `service.env`, `settings.json`, `umbralink.log`);
+the only files outside it are the binary (`~/.local/bin/umbralink`) and the
+unit (`~/.config/systemd/user/umbralink.service`, where the user manager
+requires it). The unit runs the client with `-identity` pointing at the
+managed identity file and uses the `%h` home specifier, so it stays correct
+even when `$HOME` contains spaces. Re‑running `~/.config/umbralink/setup.sh`
+is the update path: it restarts the service only when the binary, the
+passphrase file or the unit actually changed.
+
+Unattended (same env‑var names as the [Docker client role](../deploy/docker/client-entrypoint.sh)):
+
+```sh
+UMBRALINK_SERVER_HOST=vpn.example.com \
+UMBRALINK_CLIENT_NAME=laptop \
+UMBRALINK_PASSWORD='the identity passphrase' \
+UMBRALINK_PIN='<fingerprint printed by umbralink server>' \
+bash umbralink-setup.sh -y
+```
+
+Also honored: `UMBRALINK_SERVER_PORT`, `UMBRALINK_PATH`, `UMBRALINK_SERVICES`,
+`UMBRALINK_CA`, `UMBRALINK_INSECURE=1`, `UMBRALINK_SERVER_NAME`,
+`UMBRALINK_SERVICE_ADDR`. All values that end up in the unit file are
+allow‑list validated — an env var cannot inject unit‑file or command text.
+Uninstall: `systemctl --user disable --now umbralink.service`, then remove
+`~/.config/systemd/user/umbralink.service`, `~/.config/umbralink/` and
+`~/.local/bin/umbralink`.
+
 ## Keep‑alive, reconnection and power saving
 
 While a session is connected, the app holds a **partial wake lock** (Android),

@@ -7,18 +7,18 @@ A small, cross‑platform tunnel built on **WebTransport** (HTTP/3 over QUIC wit
 
 # Features
 
-* 🌐 **One cross‑platform binary** — headless server or GUI-/console-client (Windows and Linux), Android-client, Docker server image
-* 🛰️ **WebTransport** (HTTP/3 with QUIC with TLS 1.3) — all TCP *and* UDP flows over a single tunnel
-* 🏠 **Loopback addressing** — reach any peer's service by dialing its `127.0.42.x:port` on your own machine
-* 🔐 **Hybrid post‑quantum identities** (Ed25519 + ML‑DSA‑65) — a signature is valid only if *both* halves verify
-* 🛡️ **End‑to‑end encryption** between clients — the relay server sees only ciphertext, with no plaintext fallback (fails closed)
-* 🤝 **Manual peer verification** — out‑of‑band fingerprint compare, key pinning and strict mode (no trust‑on‑first‑use)
-* 👋 **Join‑request onboarding** — a new device connects via a secret path, shows a key ID, an admin approves it in the web UI
-* 🖥️ **Admin web UI** — live‑validated config editor, logs, join approval, auth mandatory, loopback‑only
-* 🔄 **Hot config reload** — atomic and validated, add/remove clients or services without restarts
-* 📜 **Flexible TLS** — self‑signed, own cert/key, or in‑process Let's Encrypt (ACME-client) with auto‑renewal
-* 📱 **Android first‑class** — APK, QR‑code import (camera/file/paste), wake‑lock and foreground‑service keep‑alive, automatic reconnect after network drops, and a configurable idle cutoff that releases the connection to save power
-* 🚦 **Access control & status** — per‑service access lists, reachability probes, service icons
+* 🌐 **One cross‑platform binary** - headless server or GUI-/console-client (Windows and Linux), Android-client, Docker server image
+* 🛰️ **WebTransport** (HTTP/3 with QUIC with TLS 1.3) - all TCP *and* UDP flows over a single tunnel
+* 🏠 **Loopback addressing** - reach any peer's service by dialing its `127.0.42.x:port` on your own machine
+* 🔐 **Hybrid post‑quantum identities** (Ed25519 + ML‑DSA‑65) - a signature is valid only if *both* halves verify
+* 🛡️ **End‑to‑end encryption** between clients - the relay server sees only ciphertext, with no plaintext fallback (fails closed)
+* 🤝 **Manual peer verification** - out‑of‑band fingerprint compare, key pinning and strict mode (no trust‑on‑first‑use)
+* 👋 **Join‑request onboarding** - a new device connects via a secret path, shows a key ID, an admin approves it in the web UI
+* 🖥️ **Admin web UI** - live‑validated config editor, logs, join approval, auth mandatory, loopback‑only
+* 🔄 **Hot config reload** - atomic and validated, add/remove clients or services without restarts
+* 📜 **Flexible TLS** - self‑signed, own cert/key, or in‑process Let's Encrypt (ACME-client) with auto‑renewal
+* 📱 **Android first‑class** - APK, QR‑code import (camera/file/paste), wake‑lock and foreground‑service keep‑alive, automatic reconnect after network drops, and a configurable idle cutoff that releases the connection to save power
+* 🚦 **Access control & status** - per‑service access lists, reachability probes, service icons
 
 # How it works
 
@@ -67,12 +67,42 @@ A peer can always reach its own services. Any `127.x.x.x:port` that a peer is
 
 # Install
 
-## From source
+## One line (Linux client)
 
-One-time setup (optional): `./build/setup.sh` makes the checkout self-sufficient — it detects what is already installed and, with your confirmation, downloads anything missing into `./third_party` (a project-local Go if none is usable, plus the Android toolchains below). It never installs anything on the host system.
+Copy and paste this into a terminal:
 
 ```sh
-./build/build.sh                 # amd64 with GUI + AppImage, arm64 headless
+curl -fsSL https://raw.githubusercontent.com/zeront4e/umbralink/main/deploy/client/setup.sh -o umbralink-setup.sh && bash umbralink-setup.sh
+```
+
+The script (no root, no Go - everything stays under your `$HOME`) then:
+
+* checks whether umbralink is already installed at `~/.local/bin/umbralink` and whether a newer version exists on GitHub, and asks before downloading the release's pure‑Go **headless** asset for your architecture (`umbralink-linux-<arch>-headless`; the plain amd64 asset is the GUI build and needs the OpenGL/X11 runtime libraries a headless client box does not have) - verifying the SHA‑256 against the release's `CHECKSUMS.txt` before the old binary is replaced,
+* asks whether to set it up as a systemd **user** service (`umbralink.service`) that starts the headless client at boot (enabling lingering; if that needs root, it prints the exact command),
+* creates the client identity (`umbralink keygen`, encrypted with the passphrase you choose) when there is none yet - printing the public key and the 12‑char key ID you use to register the client on the server,
+* asks whether to store that passphrase at `~/.config/umbralink/service.env` (mode `0600`, loaded by the unit via `EnvironmentFile=`) - **only with your explicit consent**, since without it autostart is impossible. The unit file itself contains no secret.
+
+After the run, **all of the user's umbralink data lives in one place** - `~/.config/umbralink/`: the script installs itself there as `setup.sh`, and the identity, the passphrase file, settings and the log are in the same directory. The only files outside it are the binary (`~/.local/bin/umbralink`) and the systemd unit file (which must live at `~/.config/systemd/user/`, where the user manager looks - there is no way to point it elsewhere). Re‑running `~/.config/umbralink/setup.sh` is the update path (newer release → prompt → verified download → service restart only if something actually changed).
+
+The same setup works unattended, with the environment variables instead of prompts (same names as the Docker client role; `UMBRALINK_PIN` is the fingerprint printed by `umbralink server` for self‑signed servers):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zeront4e/umbralink/main/deploy/client/setup.sh -o umbralink-setup.sh \
+  && UMBRALINK_SERVER_HOST=vpn.example.com \
+     UMBRALINK_CLIENT_NAME=laptop \
+     UMBRALINK_PASSWORD='the identity passphrase' \
+     UMBRALINK_PIN='<server cert fingerprint>' \
+     bash umbralink-setup.sh -y
+```
+
+Requirements: Linux, `bash`, `curl` (or `wget`), and - for the service part - a running systemd user session.
+
+## From source
+
+One-time setup (optional): `./build/setup.sh` makes the checkout self-sufficient - it detects what is already installed and, with your confirmation, downloads anything missing into `./third_party` (a project-local Go if none is usable, plus the Android toolchains below). It never installs anything on the host system.
+
+```sh
+./build/build.sh                 # amd64 with GUI + AppImage + headless twin, arm64 headless
 ./build/build.sh --no-gui        # only the pure-Go headless binaries (no Fyne GUI)
 ./build/build.sh --no-appimage   # bare binaries, no AppImage
 ./build/build.sh --gui-arch both # build the GUI for every arch (needs the cross C toolchain + GL/X11 libs)
@@ -83,7 +113,8 @@ One-time setup (optional): `./build/setup.sh` makes the checkout self-sufficient
 Artifacts land in `./dist`:
 
 * `umbralink-<os>-<arch>` -> unified binary (headless server + console client + Fyne GUI)
-* `umbralink-<version>-<abi>.AppImage` -> portable GUI launcher (GUI builds): a real AppImageType 2 image with the `.desktop` entry and the icon embedded — no absolute paths, fully relocatable. `appimagetool` is downloaded into `./third_party` on first use. Like the bare GUI binary it still needs the system's OpenGL/X11 runtime libraries.
+* `umbralink-<os>-<arch>-headless` -> the pure‑Go headless twin of an arch that also got the GUI build (what `deploy/client/setup.sh` installs for the systemd client service - the GUI binary cannot run on a machine without the OpenGL/X11 runtime libraries)
+* `umbralink-<version>-<abi>.AppImage` -> portable GUI launcher (GUI builds): a real AppImageType 2 image with the `.desktop` entry and the icon embedded - no absolute paths, fully relocatable. `appimagetool` is downloaded into `./third_party` on first use. Like the bare GUI binary it still needs the system's OpenGL/X11 runtime libraries.
 
 By default only amd64 is built with the GUI (it needs CGO + the target's OpenGL/X11 libraries), arm64 is the pure-Go headless build. `--gui-arch amd64|arm64|both|none` controls which archs attempt the GUI build, and any target whose GUI build cannot be made (no C compiler, missing GL/X11 libs) falls back to headless automatically.
 
@@ -96,17 +127,17 @@ go build -tags nogui -o umbralink ./cmd/umbralink # headless only (pure Go, cros
 
 ## Docker
 
-The published image (**`ghcr.io/zeront4e/umbralink`**, one image, two roles) runs the server on a dynamic-DNS domain with a single compose file — the QUIC data plane is published on `443/udp` with a **Let's Encrypt certificate the server obtains and renews in-process** (no sidecar), the web UI stays host-only, and state lives in `deploy/docker/data/`:
+The published image (**`ghcr.io/zeront4e/umbralink`**, one image, two roles) runs the server on a dynamic-DNS domain with a single compose file - the QUIC data plane is published on `443/udp` with a **Let's Encrypt certificate the server obtains and renews in-process** (no sidecar), the web UI stays host-only, and state lives in `deploy/docker/data/`:
 
 ```sh
 docker compose -f deploy/docker/compose.yml up -d --build
 ```
 
-The same image also runs an outbound-only **client peer** (`deploy/docker/compose.client.yml`, `UMBRALINK_ROLE=client`): it dials the server over QUIC/UDP, publishes no ports, and auto-reconnects. See **`deploy/docker/DOCKER.md`** for the full guide (router forwards, the client's networking model, `UMBRALINK_*` configuration). There is also a non-Docker, systemd-based homeserver install in **`deploy/homeserver/`**.
+The same image also runs an outbound-only **client peer** (`deploy/docker/compose.client.yml`, `UMBRALINK_ROLE=client`): it dials the server over QUIC/UDP, publishes no ports, and auto-reconnects. See **`deploy/docker/DOCKER.md`** for the full guide (router forwards, the client's networking model, `UMBRALINK_*` configuration). Without Docker: the [one-line Linux client install](#one-line-linux-client) above, and a systemd-based homeserver install in **`deploy/homeserver/`**.
 
 ## Android (APK)
 
-An installable **arm64-v8a** APK of the GUI client is built with the Fyne CLI (should work on Android devices from ~2018 or newer). Every toolchain dependency is downloaded into `./third_party` — nothing is installed on the host system:
+An installable **arm64-v8a** APK of the GUI client is built with the Fyne CLI (should work on Android devices from ~2018 or newer). Every toolchain dependency is downloaded into `./third_party` - nothing is installed on the host system:
 
 ```sh
 ./build/setup-android.sh     # one-time: fetch the toolchains into ./third_party
@@ -115,7 +146,7 @@ An installable **arm64-v8a** APK of the GUI client is built with the Fyne CLI (s
 ```
 
 The APK is signed with the release signing key in `./android-signing/`
-(gitignored, keep it backed up and never commit it) — pass `--key FILE
+(gitignored, keep it backed up and never commit it) - pass `--key FILE
 --cert FILE` to use another key, or `--debug` for a throwaway local build
 signed with the public Fyne debug certificate. Copy the APK to the device (or
 `adb install dist/umbralink.apk`) and install it. Easier: the [F-Droid
@@ -130,7 +161,7 @@ installs and updates go through F-Droid:
 1. Install [F-Droid](https://f-droid.org) (Droid-ify and Neo Store accept the
    same repository).
 2. In F-Droid open **Settings → Repositories → Add repository (+)** and enter
-   `https://zeront4e.github.io/umbralink` — the client appends `/fdroid/repo`
+   `https://zeront4e.github.io/umbralink` - the client appends `/fdroid/repo`
    automatically, so the repository files are fetched from
    `https://zeront4e.github.io/umbralink/fdroid/repo`.
 3. Confirm that the repository signing certificate fingerprint matches:
@@ -145,7 +176,7 @@ installs and updates go through F-Droid:
 While a session is connected, the app holds a wake lock and a foreground
 service (Android) and reconnects automatically after network drops, it
 **stops when the tunnel is idle** (default 10 minutes) to save battery. All
-of this is configurable under **Settings → Connection** — see
+of this is configurable under **Settings → Connection** - see
 [docs/CLIENT.md](docs/CLIENT.md).
 
 # Quick start (end to end)
@@ -164,7 +195,7 @@ $P keygen -name a -password secret
 
 # 3. Register that client on the server (assign its loopback IP).
 #    (Or skip this: connect via the join endpoint and approve the request
-#    in the web UI — see "Join requests" in docs/SERVER.md.)
+#    in the web UI - see "Join requests" in docs/SERVER.md.)
 $P server client add -name a -ip 127.0.42.2 -key umbralink-key-v1:ed25519+ml-dsa-65:<base64>
 
 # 4. Run the server (terminal 1). Prints the cert fingerprint.
@@ -172,7 +203,7 @@ $P server -config configuration.yml
 
 # 5. Run a client (terminal 2). -headless runs the console client (without it,
 #    the Fyne GUI opens and auto-connects). -insecure skips cert verification (dev only).
-#    (Dial the address the server listens on — 127.0.0.1 works for the init
+#    (Dial the address the server listens on - 127.0.0.1 works for the init
 #    config, which listens on 0.0.0.0:8443. 127.0.42.1 is NOT the server's
 #    address: it is the peer IP at which clients reach the server's services.)
 $P client -headless -host 127.0.0.1 -insecure -password secret
@@ -186,7 +217,7 @@ curl http://127.0.42.1:80/      # -> server's local web app
 
 To verify the whole data path automatically (server‑owned service,
 client‑to‑client service, and the join flow), run the local end‑to‑end
-scenario: `./test/local/test.sh` — see `test/local/README.md`.
+scenario: `./test/local/test.sh` - see `test/local/README.md`.
 
 # Server
 
@@ -207,8 +238,8 @@ admin **web UI** (`http://127.0.0.1:7243/`, basic auth mandatory, loopback‑onl
 edits the whole config with live validation, shows live peer/service status,
 and approves join requests.
 
-Full reference — flags, TLS details, client authentication, join requests,
-web UI, and the `configuration.yml` schema — in
+Full reference - flags, TLS details, client authentication, join requests,
+web UI, and the `configuration.yml` schema - in
 [docs/SERVER.md](docs/SERVER.md).
 
 # Client
@@ -261,12 +292,13 @@ That's the whole trick: *local loopback address* in → *WebTransport* out → *
 
 # Documentation
 
-* [docs/SERVER.md](docs/SERVER.md) — server: commands, TLS, authentication, join requests, web UI, `configuration.yml`
-* [docs/CLIENT.md](docs/CLIENT.md) — client: identity, flags, keep‑alive, log, certificate pinning
-* [docs/SECURITY.md](docs/SECURITY.md) — end‑to‑end encryption & peer verification
-* [docs/RELEASES.md](docs/RELEASES.md) — release workflow, signing keys, F‑Droid repository
-* [docs/REPO.md](docs/REPO.md) — repository layout
-* [docs/configuration.example.yml](docs/configuration.example.yml) — fully commented config schema
-* [deploy/docker/DOCKER.md](deploy/docker/DOCKER.md) — Docker deployment guide (server + client roles)
-* [.github/workflows/README.md](.github/workflows/README.md) — the GitHub-side settings the Actions pipelines need
-* [AGENTS.md](AGENTS.md) — guidance for agentic/automated development
+* [docs/SERVER.md](docs/SERVER.md) - server: commands, TLS, authentication, join requests, web UI, `configuration.yml`
+* [docs/CLIENT.md](docs/CLIENT.md) - client: identity, flags, keep‑alive, log, certificate pinning
+* [docs/SECURITY.md](docs/SECURITY.md) - end‑to‑end encryption & peer verification
+* [docs/RELEASES.md](docs/RELEASES.md) - release workflow, signing keys, F‑Droid repository
+* [docs/REPO.md](docs/REPO.md) - repository layout
+* [docs/configuration.example.yml](docs/configuration.example.yml) - fully commented config schema
+* [deploy/docker/DOCKER.md](deploy/docker/DOCKER.md) - Docker deployment guide (server + client roles)
+* [deploy/client/setup.sh](deploy/client/setup.sh) - one-line Linux client installer (user service, autostart)
+* [.github/workflows/README.md](.github/workflows/README.md) - the GitHub-side settings the Actions pipelines need
+* [AGENTS.md](AGENTS.md) - guidance for agentic/automated development

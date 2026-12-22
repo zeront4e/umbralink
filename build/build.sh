@@ -20,6 +20,10 @@
 #
 # Outputs (in ./dist):
 #   umbralink-<os>-<arch>               unified binary (GUI when built with CGO)
+#   umbralink-<os>-<arch>-headless      pure Go build without the GUI 
+#                                       (deploy/client/setup.sh installs THIS one: 
+#                                       the GUI binary cannot even start on machines
+#                                       without the OpenGL/X11 runtime libraries)                                       
 #   umbralink-<version>-<abi>.AppImage  portable GUI launcher (GUI builds),
 #                                       .desktop entry + icon embedded
 #
@@ -281,6 +285,13 @@ for t in "${TARGETS[@]}"; do
   fi
   if [[ "$gui" != "1" ]]; then
     build_bin "$out" "$goos" "$goarch" 0 "nogui"
+  else
+    # The GUI binary is CGO and ldd-links libGL/libX11/libwayland: on a
+    # headless box it cannot even run "version". Ship the pure-Go (nogui)
+    # twin alongside it — deploy/client/setup.sh installs THIS one, so a
+    # systemd client service works on a machine without the GL/X11 runtime
+    # libraries.
+    build_bin "$DIST/umbralink-${goos}-${goarch}-headless" "$goos" "$goarch" 0 "nogui"
   fi
 
   if [[ "$gui" == "1" && "$APPIMAGE" == "1" ]]; then
