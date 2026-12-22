@@ -503,9 +503,13 @@ jobs:
           shopt -s nullglob
           files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
           for f in "${files[@]}"; do
+            # Verify against this run's exact certificate identity: the workflow
+            # URL with the run's ref appended (a tag trigger ends in @refs/tags/...,
+            # manual dispatch in @refs/heads/main) - see "Sign Docker image".
+            # Comment ABOVE the command on purpose: a comment line between
+            # backslash-continued lines ends the logical line, and the next line
+            # would run as its own command, silently dropping the flags below.
             cosign verify-blob --bundle "${f}.sig" "$f" \
-              # Exact identity of this run (tag trigger: @refs/tags/...,
-              # manual dispatch: @refs/heads/main) — see "Sign Docker image".
               --certificate-identity "https://github.com/${REPO}/.github/workflows/release.yml@${REF}" \
               --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
           done
