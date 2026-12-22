@@ -487,6 +487,14 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           files=( umbralink-linux-amd64 umbralink-linux-amd64-headless* umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          # The -headless glob is a bare prefix, so once a *.sig bundle exists
+          # it matches the bundle too (umbralink-linux-amd64-headless.sig).
+          # Drop them: a bundle is signed, not signable.
+          nolist=()
+          for f in "${files[@]}"; do
+            case "$f" in *.sig) ;; *) nolist+=( "$f" ) ;; esac
+          done
+          files=( "${nolist[@]}" )
           for f in "${files[@]}"; do
             # cosign v3 writes the whole verification material (signature,
             # certificate, Rekor entry) into the --bundle file; the v2
@@ -503,6 +511,15 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           files=( umbralink-linux-amd64 umbralink-linux-amd64-headless* umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
+          # Same prefix collision as in the sign step above: the headless glob
+          # also matches the umbralink-linux-amd64-headless.sig bundle that the
+          # sign step just wrote, and verifying it would look for
+          # umbralink-linux-amd64-headless.sig.sig.
+          nolist=()
+          for f in "${files[@]}"; do
+            case "$f" in *.sig) ;; *) nolist+=( "$f" ) ;; esac
+          done
+          files=( "${nolist[@]}" )
           for f in "${files[@]}"; do
             # Verify against this run's exact certificate identity: the workflow
             # URL with the run's ref appended (a tag trigger ends in @refs/tags/...,
