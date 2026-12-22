@@ -397,6 +397,13 @@ jobs:
       # one would be a code-execution path. Verification failing means the
       # signature is missing or untrusted: that is a release blocker.
       - name: Sign Docker image
+        env:
+          # cosign v3 prints an interactive "immutable record" consent on
+          # signing. A runner has no TTY, so the unanswered prompt defaults
+          # to "decline" and the step aborts. COSIGN_YES is cosign's
+          # documented non-interactive mode; the signed identity is the
+          # workflow URL (not a personal address).
+          COSIGN_YES: 1
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 -o cosign \
@@ -468,6 +475,8 @@ jobs:
           install -m 0755 cosign /usr/local/bin/cosign
 
       - name: Sign release artifacts
+        env:
+          COSIGN_YES: 1 # non-interactive consent, see "Sign Docker image"
         run: |
           set -euo pipefail
           shopt -s nullglob
