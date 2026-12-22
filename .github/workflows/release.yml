@@ -468,8 +468,8 @@ jobs:
       # `cosign verify-blob --bundle <file>.sig <file>`. The cosign binary is
       # pinned to a release and verified by SHA-256 before use — it is
       # downloaded and executed on the runner, so an unverified one would be
-      # a code-execution path. The .sig bundles and .cert files are published
-      # next to the artifacts below.
+      # a code-execution path. The .sig bundles are published next to the
+      # artifacts below.
       - name: Install cosign
         run: |
           set -euo pipefail
@@ -487,9 +487,12 @@ jobs:
           shopt -s nullglob
           files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
           for f in "${files[@]}"; do
-            cosign sign-blob "$f" --output-bundle "${f}.sig" --output-certificate "${f}.cert"
+            # cosign v3 writes the whole verification material (signature,
+            # certificate, Rekor entry) into the --bundle file; the v2
+            # --output-bundle/--output-certificate flags no longer exist.
+            cosign sign-blob "$f" --bundle "${f}.sig"
           done
-          ls -lh ./*.sig ./*.cert
+          ls -lh ./*.sig
 
       - name: Verify release artifact signatures
         env:
@@ -523,10 +526,8 @@ jobs:
             umbralink-*.AppImage
             umbralink-*.apk
             umbralink-*.sig
-            umbralink-*.cert
             CHECKSUMS.txt
             CHECKSUMS.txt.sig
-            CHECKSUMS.txt.cert
 
   # Publish the F-Droid repository built by the build-android job to GitHub
   # Pages. One-time repository setup: Settings -> Pages -> Build and
