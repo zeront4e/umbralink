@@ -534,8 +534,9 @@ jobs:
             CHECKSUMS.txt.sig
 
   # Publish the F-Droid repository built by the build-android job to GitHub
-  # Pages. One-time repository setup: Settings -> Pages -> Build and
-  # deployment -> Source: GitHub Actions. Only stable releases are published
+  # Pages. configure-pages runs with enablement: true, which creates the
+  # Pages site (source: GitHub Actions) on first use, so no manual
+  # repository setup is needed. Only stable releases are published
   # (prereleases are skipped in both this job and the artifact build).
   publish-fdroid:
     name: Publish F-Droid repository (GitHub Pages)
@@ -561,6 +562,11 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+        with:
+          # Default (false) fails with 404 until someone has set
+          # Settings -> Pages -> Source: GitHub Actions by hand. true
+          # creates the site (source: GitHub Actions) on first use.
+          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
