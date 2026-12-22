@@ -233,7 +233,12 @@ fetch_latest() {
     ASSET_NAME="umbralink-linux-$GOARCH-headless"
   elif grep -qx "umbralink-linux-$GOARCH" <<<"$assets"; then
     ASSET_NAME="umbralink-linux-$GOARCH"
-    warn "release $LATEST predates the dedicated headless artifact - installing the plain umbralink-linux-$GOARCH (needs the GL/X11 runtime libraries to run)"
+    # Only the plain amd64 asset is the CGO/Fyne GUI build. On arm64 the plain
+    # asset *is* the headless build, so there the fallback is the normal path
+    # and needs no warning.
+    if [[ "$GOARCH" == "amd64" ]]; then
+      warn "release $LATEST predates the dedicated headless artifact - installing the plain umbralink-linux-amd64, which is the GUI build and needs the GL/X11 runtime libraries to run"
+    fi
   else
     warn "release $LATEST has no umbralink-linux-$GOARCH artifact"
     return 1
@@ -411,7 +416,7 @@ elif [[ -e "$BIN" ]]; then
   # failing pipeline must not trip set -e.)
   bin_err="$("$BIN" version 2>&1 | head -n1 || true)"
   warn "installed: $BIN is present but does not run: ${bin_err:-(no output)}"
-  info "it will be replaced with the headless build"
+  info "it will be replaced by the download below"
 else
   info "installed: not found at $BIN"
 fi
@@ -467,12 +472,17 @@ fi
 
 LOCAL="$(local_version)"
 if [[ -z "$LOCAL" && -e "$BIN" ]]; then
-  # Present but unrunnable right after an install: most likely the plain
-  # (non-headless) asset of a release from before the -headless artifact
-  # existed, which on x86_64 is the CGO/Fyne GUI build and needs the
-  # OpenGL/X11 runtime libraries this machine does not have.
+  # Present but unrunnable right after an install.
   bin_err="$("$BIN" version 2>&1 | head -n1 || true)"
-  die "the installed binary does not run: ${bin_err:-(no output)}. It is probably the GUI build, which needs the OpenGL/X11 runtime libraries - wait for a release that ships the umbralink-linux-$GOARCH-headless asset, or install that library set (libGL, libX11, libwayland, libxkbcommon)"
+  if [[ "$GOARCH" == "amd64" ]]; then
+    # Most likely the plain (non-headless) asset of a release from before the
+    # -headless artifact existed: the CGO/Fyne GUI build, which needs the
+    # OpenGL/X11 runtime libraries this machine does not have.
+    die "the installed binary does not run: ${bin_err:-(no output)}. It is probably the GUI build, which needs the OpenGL/X11 runtime libraries - wait for a release that ships the umbralink-linux-amd64-headless asset, or install that library set (libGL, libX11, libwayland, libxkbcommon)"
+  fi
+  # On arm64 the plain asset is pure Go with no runtime dependencies, so a
+  # binary that does not run means the download itself is suspect.
+  die "the installed binary does not run: ${bin_err:-(no output)}. The umbralink-linux-$GOARCH asset is pure Go with no runtime dependencies, so the download is probably corrupt or for the wrong architecture (this machine reports $(uname -m)) - delete $BIN and re-run this script"
 fi
 [[ -n "$LOCAL" ]] || die "no umbralink binary at $BIN (the installation was skipped or not possible) - nothing to set up"
 
