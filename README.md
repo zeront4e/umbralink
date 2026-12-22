@@ -136,7 +136,7 @@ installs and updates go through F-Droid:
 3. Confirm that the repository signing certificate fingerprint matches:
 
    ```
-   SHA-256: 19ff0224a3632208f8b4757bbbdd0b08fac51fc89d0637e6fb69f7783b8c2c37
+   SHA-256: d2ead28bae0d40d19be6609fc08af75512eb60e7cd9961224eddf138e33baff2
    ```
 
 4. Go back, pull to refresh the repository, search for **umbralink** and
