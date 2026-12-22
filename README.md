@@ -261,13 +261,12 @@ That's the whole trick: *local loopback address* in → *WebTransport* out → *
 
 # Documentation
 
-* [docs/DESIGN.md](docs/DESIGN.md) — product intent and rationale (historical)
 * [docs/SERVER.md](docs/SERVER.md) — server: commands, TLS, authentication, join requests, web UI, `configuration.yml`
 * [docs/CLIENT.md](docs/CLIENT.md) — client: identity, flags, keep‑alive, log, certificate pinning
 * [docs/SECURITY.md](docs/SECURITY.md) — end‑to‑end encryption & peer verification
 * [docs/RELEASES.md](docs/RELEASES.md) — release workflow, signing keys, F‑Droid repository
 * [docs/REPO.md](docs/REPO.md) — repository layout
 * [docs/configuration.example.yml](docs/configuration.example.yml) — fully commented config schema
-* `deploy/docker/DOCKER.md` — Docker deployment guide (server + client roles)
-* [`.github/workflows/README.md`](.github/workflows/README.md) — the GitHub-side settings the Actions pipelines need
+* [deploy/docker/DOCKER.md](deploy/docker/DOCKER.md) — Docker deployment guide (server + client roles)
+* [.github/workflows/README.md](.github/workflows/README.md) — the GitHub-side settings the Actions pipelines need
 * [AGENTS.md](AGENTS.md) — guidance for agentic/automated development
