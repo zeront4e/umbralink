@@ -29,7 +29,7 @@ A headless **server** (with an optional configuration web-ui) and one or more **
       +------------------------------------------------+
       |  server (Z) with 127.0.42.1 as internal ip     |
       |  exposes web app on 127.0.42.1:80              |
-      |  and binds to public ip (e.g. 203.0.113.10)  |
+      |  and binds to public ip (e.g. 203.0.113.10)    |
       +-------\-------------------------------/--------+
                \                             /
       WebTransport to 203.0.113.10     WebTransport to 203.0.113.10
@@ -143,7 +143,7 @@ installs and updates go through F-Droid:
    install. New stable releases show up as F-Droid updates.
 
 While a session is connected, the app holds a wake lock and a foreground
-service (Android) and reconnects automatically after network drops; it
+service (Android) and reconnects automatically after network drops, it
 **stops when the tunnel is idle** (default 10 minutes) to save battery. All
 of this is configurable under **Settings → Connection** — see
 [docs/CLIENT.md](docs/CLIENT.md).
@@ -246,7 +246,7 @@ umbralink client -headless -host vpn.example.com -pin <FINGERPRINT> -password se
 
 Keep‑alive / reconnection / power saving, the GUI **Log** tab, identity
 storage, and certificate pinning are documented in
-[docs/CLIENT.md](docs/CLIENT.md); the trust model behind
+[docs/CLIENT.md](docs/CLIENT.md), the trust model behind
 `-require-verified` in [docs/SECURITY.md](docs/SECURITY.md).
 
 # How the data path works
@@ -255,7 +255,7 @@ storage, and certificate pinning are documented in
 * For each permitted remote service, the client **binds a local TCP/UDP listener at the peer's loopback IP** (e.g. `127.0.42.1:80`).
 * A local connection on that listener is forwarded into a WebTransport stream. The server then **dials the owning peer's local address** (`<listen-address>:<port>`, default `127.0.42.1:<port>`), or relays between two streams for client‑to‑client traffic.
 * The bidirectional relay is **blocking** and closes each direction with a proper half‑close (FIN) so a request/response completes with clean EOF on both sides.
-* Every service **owner** periodically probes its local ports and reports the result (only *changes* travel over the tunnel). The GUI shows each service as `✓ reachable` / `✗ unreachable`; UDP ports can't be verified without application cooperation, so UDP‑only services stay `• unknown`.
+* Every service **owner** periodically probes its local ports and reports the result (only *changes* travel over the tunnel). The GUI shows each service as `✓ reachable` / `✗ unreachable`, UDP ports can't be verified without application cooperation, so UDP‑only services stay `• unknown`.
 
 That's the whole trick: *local loopback address* in → *WebTransport* out → *owner's local service*.
 
