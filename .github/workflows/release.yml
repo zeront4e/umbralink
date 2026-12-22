@@ -415,8 +415,13 @@ jobs:
           echo "Signing ${image}"
           cosign sign "$image"
           echo "Verifying ${image}"
+          # The certificate identity is the workflow URL with this run's ref
+          # appended: a tag-triggered run signs as ".../release.yml@refs/tags/2.0.0",
+          # a manual dispatch as ".../release.yml@refs/heads/main". Match this
+          # run's exact identity (stricter than a regexp, works for both
+          # trigger types).
           cosign verify "$image" \
-            --certificate-identity-regexp "^https://github\\.com/${GITHUB_REPOSITORY}/\\.github/workflows/release\\.yml@refs/tags/.*$" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 
   release:
@@ -489,13 +494,16 @@ jobs:
       - name: Verify release artifact signatures
         env:
           REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           files=( umbralink-linux-amd64 umbralink-linux-arm64 umbralink-*.AppImage umbralink-*.apk CHECKSUMS.txt )
           for f in "${files[@]}"; do
             cosign verify-blob --bundle "${f}.sig" "$f" \
-              --certificate-identity-regexp "^https://github\\.com/${REPO}/\\.github/workflows/release\\.yml@refs/tags/.*$" \
+              # Exact identity of this run (tag trigger: @refs/tags/...,
+              # manual dispatch: @refs/heads/main) — see "Sign Docker image".
+              --certificate-identity "https://github.com/${REPO}/.github/workflows/release.yml@${REF}" \
               --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
           done
 
