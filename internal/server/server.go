@@ -206,7 +206,7 @@ func New(opts Options) (*Server, error) {
 	)
 
 	if opts.Logger != nil {
-		// Plain line sink — see the Options.Logger contract.
+		// Plain line sink - see the Options.Logger contract.
 		dest, prefix, flags = logWriter{lg: opts.Logger}, "", 0
 	} else {
 		dest, prefix, flags = os.Stderr, "[umbralink-server] ", log.LstdFlags
@@ -415,7 +415,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 		// Pre-authentication filter: only the default path (registered
 		// clients) and the secret join path (unregistered clients) are
-		// served. Every other request is dropped without a reply — a 404
+		// served. Every other request is dropped without a reply - a 404
 		// would let an attacker enumerate paths and confirm a join token
 		// (404 = wrong token, upgrade = right one). The drop closes the
 		// QUIC connection, so unknown paths are indistinguishable from
@@ -606,7 +606,7 @@ func (s *Server) buildTLS(cfg *config.File) (*tls.Config, *x509.Certificate, err
 			// surprising place for a private key (a restart from a
 			// different working directory loses it), so say exactly where
 			// it goes.
-			s.log.Printf("warning: no config file path set; ACME certificate assets (including the private key) will be stored in the CWD-relative directory %q — set the config file path so they live in a stable, known location", storagePath)
+			s.log.Printf("warning: no config file path set; ACME certificate assets (including the private key) will be stored in the CWD-relative directory %q - set the config file path so they live in a stable, known location", storagePath)
 		}
 
 		m, tlsCfg := newACMEManager(
@@ -667,7 +667,7 @@ func (s *Server) buildTLS(cfg *config.File) (*tls.Config, *x509.Certificate, err
 // warnLegacyKeyTimestamps warns about registered clients whose entry carries
 // no server-recorded key creation time. For those entries the key-expiry
 // check falls back to the client's own signed creation claim, which a stolen
-// key could simply refresh — the expiry protection is weakened, so the
+// key could simply refresh - the expiry protection is weakened, so the
 // operator must be told (fail loud, not fail closed: the entry still works).
 func (s *Server) warnLegacyKeyTimestamps(cfg *config.File) {
 	var legacy []string
@@ -801,7 +801,7 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 		if errors.Is(err, errSilentAuthDrop) {
 			// Pre-authentication drop: the requester is not authenticated
 			// and carries no pre-authentication data, so no protocol reply
-			// is sent — even an error would let an attacker confirm the
+			// is sent - even an error would let an attacker confirm the
 			// endpoint and probe client names.
 			s.log.Printf("dropping unauthenticated session from %s (no reply)", remote)
 
@@ -882,15 +882,15 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 	sess.close()
 }
 
-// teardownAfter closes the WebTransport session once grace has elapsed — but
+// teardownAfter closes the WebTransport session once grace has elapsed - but
 // only if the session is still alive when the timer fires. It is the
 // fallback for sessions the server must not close itself immediately: the
 // final control message (error or join result) was already written and the
 // control stream FINed, so a healthy client closes the session on its own
 // well within the grace window. Without this teardown a peer that keeps its
 // QUIC connection alive (the client keep-alive pings reset the idle
-// timeout) would hold the session — its goroutines and up to
-// maxStreamsPerSession open streams — forever; and because the session slot
+// timeout) would hold the session - its goroutines and up to
+// maxStreamsPerSession open streams - forever; and because the session slot
 // has already been released, the global and per-source-IP session caps no
 // longer count it, so one address could accumulate unbounded live sessions.
 // The check on the session context makes firing on an already-ended session a
@@ -958,8 +958,8 @@ func (s *Server) unregister(sess *session) {
 
 	// Close and drop the cached UDP relay sockets this client was holding:
 	// they are dials to the server's own local UDP services, one per
-	// (service, client), and would otherwise stay open — each with its
-	// read-loop goroutine and file descriptor — until the server itself
+	// (service, client), and would otherwise stay open - each with its
+	// read-loop goroutine and file descriptor - until the server itself
 	// shuts down. The socket key ends in "/<client name>".
 	s.udpMu.Lock()
 
@@ -1086,7 +1086,7 @@ type topologyGroup struct {
 // topologyContentKey computes an exact content key for a topology: two
 // topologies with the same key carry identical content. Between recipients the
 // only things that vary are the online flags (identical for all live
-// recipients) and which services a recipient may see — the service content
+// recipients) and which services a recipient may see - the service content
 // itself, including the large icon payloads, is shared. So the visible peers,
 // service names and online flags digest the content without ever touching the
 // icon bytes.

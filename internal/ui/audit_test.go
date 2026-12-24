@@ -25,7 +25,7 @@ import (
 // TestAuditDataDirPointerOwnership covers the data-directory chain check in
 // trustedDataDir: an all-owned chain is trusted as-is, a not-yet-created
 // target is accepted (the stores create it at first save), and a foreign
-// link (planted by another local user on a shared host) is refused — the
+// link (planted by another local user on a shared host) is refused - the
 // default directory for a foreign pointer or target, and an error for a
 // foreign default directory, which has no safe fallback.
 func TestAuditDataDirPointerOwnership(t *testing.T) {
@@ -250,7 +250,7 @@ func TestAuditIconFileReadIsCapped(t *testing.T) {
 }
 
 // TestAuditPeerServiceURLLoopbackOnly covers the browser-URL guard: only a
-// 127.0.0.0/8 peer address builds a URL — a rogue server advertising any
+// 127.0.0.0/8 peer address builds a URL - a rogue server advertising any
 // other address must not get it opened in the user's OS browser.
 func TestAuditPeerServiceURLLoopbackOnly(t *testing.T) {
 	svc := protocol.Service{Name: "web", HTTP: true,
@@ -305,7 +305,7 @@ func TestAuditServiceRowOmitsBrowserButtonForNonLoopback(t *testing.T) {
 
 // TestAuditPassphraseClearedAfterUnlock covers the CLI-provided passphrase:
 // once it has unlocked the identity, it is cleared from the app so no later
-// code path (or a process-memory dump) sees it — a later reconnect unlocks
+// code path (or a process-memory dump) sees it - a later reconnect unlocks
 // from the interactive prompt instead.
 func TestAuditPassphraseClearedAfterUnlock(t *testing.T) {
 	a := newConnectTestApp(t, nil) // opts.Password set, identity present

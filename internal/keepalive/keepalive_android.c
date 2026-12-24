@@ -156,7 +156,7 @@ static JavaVM *get_jvm_maps(jni_get_created_vms_fn *get_out) {
  * /apex/com.android.art/lib64/libart.so), because the runtime lives in a
  * different linker namespace than our .so. But the runtime is mapped
  * readably in our own address space, so we locate JNI_GetCreatedJavaVMs by
- * reading libart.so's ELF symbol table directly from that mapped memory —
+ * reading libart.so's ELF symbol table directly from that mapped memory -
  * no dlfcn, no file access, no namespace boundary crossed.
  *
  * The procedure:
@@ -395,14 +395,14 @@ static JavaVM *get_jvm_elf(jni_get_created_vms_fn *get_out) {
 	/* The symbol count can't be read from a section header (the linker
 	 * does not map section headers for a loaded .so), so bound the walk by
 	 * the .dynsym→.dynstr gap, which is always at least as large as the
-	 * real count. The gap is only an upper bound — .dynstr does not always
-	 * directly follow .dynsym (libart leaves a gap) — which is fine: we
+	 * real count. The gap is only an upper bound - .dynstr does not always
+	 * directly follow .dynsym (libart leaves a gap) - which is fine: we
 	 * just compare names, and a garbage entry beyond the real table has a
 	 * st_name out of range or a non-matching name.
 	 *
 	 * Crucially, the first entry of .dynsym is the canonical null symbol
 	 * (all zero), so an all-zero entry must NOT be treated as the end of
-	 * the table — that would stop the walk before reaching the real
+	 * the table - that would stop the walk before reaching the real
 	 * exports. We stop only on reaching the gap, and skip entries whose
 	 * name index is out of range. */
 	unsigned long long max_syms =
@@ -476,7 +476,7 @@ static JavaVM *get_jvm_elf(jni_get_created_vms_fn *get_out) {
  * All of this is best-effort: the keep-alive features simply no-op when the
  * JavaVM cannot be found, so a failure here must never abort the process.
  *
- * Note: we cannot hook JNI_OnLoad to capture the JavaVM directly — the Fyne
+ * Note: we cannot hook JNI_OnLoad to capture the JavaVM directly - the Fyne
  * driver already defines JNI_OnLoad and both are linked into the same .so. */
 static JavaVM *get_jvm_locked(void) {
 	static JavaVM *vm = NULL;
@@ -609,7 +609,7 @@ static jclass find_class(JNIEnv *env, const char *name) {
 
 /* find_method looks up an instance method. On failure it prints the pending
  * exception (via ExceptionDescribe, which is safe to call with one pending)
- * and clears it — on a debuggable build CheckJNI is enabled, so leaving that
+ * and clears it - on a debuggable build CheckJNI is enabled, so leaving that
  * exception pending into a subsequent JNI call is a fatal abort. */
 static jmethodID find_method(JNIEnv *env, jclass c, const char *name, const char *sig) {
 	jmethodID m = (*env)->GetMethodID(env, c, name, sig);
@@ -993,7 +993,7 @@ static void request_battery_exemption(JNIEnv *env, jobject ctx) {
  * process and context, not via the shell's `am` binary: current Android
  * rejects the shell launch with a SecurityException, because `am` presents
  * itself to the activity manager as the shell package running under the
- * app's uid — an identity mismatch that is denied outright (the camera app
+ * app's uid - an identity mismatch that is denied outright (the camera app
  * never starts and no permission prompt is shown).
  *
  * The image is handed back through a fresh MediaStore entry in
@@ -1003,14 +1003,14 @@ static void request_battery_exemption(JNIEnv *env, jobject ctx) {
  * overload). The camera is granted read/write access to the item through the
  * intent's clip data (ClipData.newRawUri): the
  * FLAG_GRANT_READ|WRITE_URI_PERMISSION grants reach only the intent's data
- * and clip-data Uris — never the EXTRAs — and the intent's *data* cannot be
+ * and clip-data Uris - never the EXTRAs - and the intent's *data* cannot be
  * used because the camera's IMAGE_CAPTURE filter is action-only, so any data
  * makes the intent unresolvable. Clip data is not part of intent resolution,
  * so the grant reaches the item while the filter still matches. Before the
  * launch, the app pre-materializes the item's backing file (openOutputStream
  * + immediate close, zero bytes): the camera app cannot materialize an item
  * that has no file of its own and fails the capture ("cannot save image")
- * instead. The image is read back through the same URI — no storage
+ * instead. The image is read back through the same URI - no storage
  * permission of our own.
  * Completion is detected by probing the item's input stream for bytes, then
  * waiting until the stream's measured size is stable across consecutive
@@ -1033,7 +1033,7 @@ static void cam_exception(JNIEnv *env, char *err, size_t errlen, const char *pre
 	}
 
 	/* ExceptionOccurred only returns a local reference to the pending
-	 * exception — it is still pending. It must be cleared before any other
+	 * exception - it is still pending. It must be cleared before any other
 	 * JNI call (GetObjectClass below): on a debuggable build CheckJNI aborts
 	 * the whole process (SIGABRT) if a call that does not tolerate a pending
 	 * exception is made while one is still set. */
@@ -1209,7 +1209,7 @@ static int cam_capture_impl_inner(JNIEnv *env, const char *out_path, int timeout
 
 	/* Wait for the trampoline activity. The image file appears once the
 	 * camera's result is received and the JPEG is written (fully, before the
-	 * ".done" marker), and the marker appears when the activity exits — with
+	 * ".done" marker), and the marker appears when the activity exits - with
 	 * the image on a capture, without it when the user canceled (back
 	 * button) or the camera was killed. Marker + existing image is treated
 	 * as complete (the write is flushed before the marker); a marker with no

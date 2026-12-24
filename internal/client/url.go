@@ -92,7 +92,7 @@ var hostLabelRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-
 // address (v4 or v6, optionally bracketed) or a hostname of dot-separated
 // labels. A trailing ":port" (as in the "host:port" QR shorthand) is
 // accepted and must be in range. Whitespace and control characters are
-// rejected — they can sneak in from scanned images or pasted text and would
+// rejected - they can sneak in from scanned images or pasted text and would
 // make the dial target ambiguous.
 func validateServerHost(host string) error {
 	if host == "" {

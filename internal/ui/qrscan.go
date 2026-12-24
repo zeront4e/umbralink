@@ -138,7 +138,7 @@ func pickImageFile(win fyne.Window, cb func(path string, err error)) {
 	d.SetFilter(storage.NewExtensionFileFilter([]string{".png", ".jpg", ".jpeg", ".gif", ".bmp"}))
 	d.SetTitleText("Choose an image containing a QR code")
 	// Show first, then size. Fyne's Resize/MinSize dereference the dialog
-	// window that only exists once Show has created it — calling Resize
+	// window that only exists once Show has created it - calling Resize
 	// before Show nil-derefs (a hard crash).
 	d.Show()
 	sizeFilePicker(d, win)

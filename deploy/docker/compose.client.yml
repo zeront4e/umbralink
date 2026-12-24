@@ -1,4 +1,4 @@
-# umbralink CLIENT container — the SAME image as the server (deploy/docker/
+# umbralink CLIENT container - the SAME image as the server (deploy/docker/
 # compose.yml), run in the client role. It is an outbound-only peer: it dials
 # the server over QUIC/UDP and publishes NO ports. It reaches services exposed
 # by the server / other clients, and exposes its own local services to them.
@@ -9,10 +9,10 @@
 # First boot generates deploy/docker/client-data/identity.json (the client's
 # composite Ed25519 + ML-DSA-65 identity, encrypted with UMBRALINK_PASSWORD)
 # and prints its Public
-# key + Key ID to the logs — then register the client on the server
+# key + Key ID to the logs - then register the client on the server
 # (pre-register, or approve its join request in the web UI).
 #
-# UMBRALINK_PASSWORD is REQUIRED (the identity passphrase; env only — never
+# UMBRALINK_PASSWORD is REQUIRED (the identity passphrase; env only - never
 # stored on disk, never on the command line). For the join flow, set
 # UMBRALINK_PATH to the server's /umbralink/<join-token>. The process you
 # tunnel must listen on 127.0.0.1:<port> in THIS container's network namespace
@@ -39,7 +39,7 @@ services:
       # the identity file is directly accessible from the host (default 1000).
       - UMBRALINK_UID=${UMBRALINK_UID:-1000}
       - UMBRALINK_GID=${UMBRALINK_GID:-1000}
-      # Client name — used only to create a fresh identity on first boot.
+      # Client name - used only to create a fresh identity on first boot.
       - UMBRALINK_CLIENT_NAME=${UMBRALINK_CLIENT_NAME:-client}
       # Where the server is. Default port 443 (the domain); use 8443 for a
       # direct-IP dial.
@@ -68,5 +68,5 @@ services:
       # The client's identity (and nothing else) lives here.
       - ./client-data:/data
     # No ports published: the client only dials out over QUIC/UDP.
-    # No healthcheck: nothing listens to probe — "is it connected" lives in
+    # No healthcheck: nothing listens to probe - "is it connected" lives in
     # the logs (look for "connected and authenticated.").

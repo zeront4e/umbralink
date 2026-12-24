@@ -194,7 +194,7 @@ func setTargetSDK(m []byte, newTarget int) (int, error) {
 			}
 			name := int(u32(m, p+20))
 			if pool != nil && name < len(pool) && pool[name] == "uses-sdk" {
-				// The attribute region is the rest of THIS chunk only — a
+				// The attribute region is the rest of THIS chunk only - a
 				// corrupt attribute count must not run the walk past it.
 				return patchUsesSDK(m[p+36:p+csz], int(u16(m, p+26)), int(u16(m, p+28)), pool, newTarget)
 			}

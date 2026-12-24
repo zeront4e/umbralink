@@ -25,7 +25,7 @@ import (
 //
 // The format carries a version: v1 files (the original layout) derive their
 // wrap key with scrypt N=2^15, v2 files use the stronger N=2^17 (r=8, p=1,
-// ~134 MiB of scratch memory per derivation — a one-off allocation at unlock
+// ~134 MiB of scratch memory per derivation - a one-off allocation at unlock
 // time, affordable even on phones). v3 keeps the v2 KDF and marks the
 // post-quantum plaintext layout (composite seed). Existing files keep
 // unlocking with their own parameters; only newly generated keys use the
@@ -373,7 +373,7 @@ func VerifySignature(pubKey, msg []byte, sigToken string) error {
 }
 
 // PublicKeyFingerprint returns the base64 (RawStdEncoding) SHA-256 hash of a
-// raw composite public key — a stable identifier for UI display and out-of-
+// raw composite public key - a stable identifier for UI display and out-of-
 // band comparison. The hash is domain-separated so it can never be confused
 // with a hash of some other value.
 func PublicKeyFingerprint(pub []byte) string {

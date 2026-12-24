@@ -99,7 +99,7 @@ func TestTabScrollsWrapTheStockScrim(t *testing.T) {
 // own renderer, and their gradient colors are resolved per widget. Once the
 // scroll is wrapped shadowless, both scrims must resolve to fully
 // transparent gradients (stock Fyne resolves the one against the scrolled
-// edge to the theme's ColorNameShadow — the visible grey-purple band under
+// edge to the theme's ColorNameShadow - the visible grey-purple band under
 // the tab header).
 func TestScrollScrimResolvesTransparent(t *testing.T) {
 	a := newMinSizeApp(t)

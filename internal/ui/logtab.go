@@ -261,7 +261,7 @@ func (a *App) refreshLog() {
 	// Lay the entries out at the view's real width BEFORE the scroll reads the
 	// content height. A wrapped entry's height depends on the width, and the
 	// scroll sizes its content from the minimum height measured before the
-	// content is laid out at the new width — without this second pass every
+	// content is laid out at the new width - without this second pass every
 	// entry is clipped to its first line and the log runs together.
 	w := a.logBody.Size().Width
 
@@ -347,11 +347,11 @@ func (a *App) updateLogNotice() bool {
 	case a.logbook == nil:
 		text = ""
 	case !a.loggingEnabled():
-		text = "Logging is off — new entries are not recorded. Existing entries stay available below."
+		text = "Logging is off - new entries are not recorded. Existing entries stay available below."
 	case a.logbook.Err() != nil:
 		text = "The log file could not be written (" + a.logbook.Err().Error() + "); entries are kept in memory for this session only."
 	case a.logTotal > maxLogRendered:
-		text = fmt.Sprintf("Showing the most recent %d of %d entries — narrow the time span to see the older ones.",
+		text = fmt.Sprintf("Showing the most recent %d of %d entries - narrow the time span to see the older ones.",
 			a.logShown, a.logTotal)
 	}
 
@@ -541,7 +541,7 @@ func logEntryRow(e logbook.Entry) fyne.CanvasObject {
 // logBodyLayout stacks the log entries at the body's full width, measuring
 // each entry AFTER giving it that width. A wrapped entry's height depends on
 // the width, and the stock VBox layout asks for a child's height before
-// resizing it — so with Fyne's VBox the first line of every entry is clipped
+// resizing it - so with Fyne's VBox the first line of every entry is clipped
 // and the log reads as one broken block. This layout resizes the child to the
 // final width first, then uses the resulting minimum height.
 type logBodyLayout struct {
@@ -635,7 +635,7 @@ func (a *App) copyLog() {
 	entries, _ := a.logEntriesForView()
 
 	if len(entries) == 0 {
-		a.setBars("Nothing to copy — no log entries in this view")
+		a.setBars("Nothing to copy - no log entries in this view")
 		return
 	}
 

@@ -8,11 +8,11 @@ piece is missing.
 
 Workflows:
 
-* `create-release-tag.yml` — manual only (*Actions → Create release tag →
+* `create-release-tag.yml` - manual only (*Actions → Create release tag →
   Run workflow*). Reads the version from `internal/version/version.go` (or
   the `version` input), pushes a tag of exactly that name. Least-privilege:
   `permissions: contents: write`.
-* `release.yml` — triggered by any `N.N.N` / `vN.N.N` **tag push**, plus a
+* `release.yml` - triggered by any `N.N.N` / `vN.N.N` **tag push**, plus a
   manual *Run workflow* with a required `tag` input (the recovery path when
   GitHub drops the tag event, and the only way to release a version whose
   tag you pushed by hand). Builds Linux/Android/Docker/F-Droid, signs
@@ -30,7 +30,7 @@ tag is created (or you run a workflow by hand).
 * **Set to:** **Read and write permissions**
 * **Why:** with *"No access"* GitHub does not inject `GITHUB_TOKEN` at all.
   The per-job `permissions:` blocks in the workflow files can only *narrow*
-  a token that exists — they cannot re-enable a disabled one.
+  a token that exists - they cannot re-enable a disabled one.
 * **Symptom when missing:** the *Create release tag* push step dies with
   `GITHUB_TOKEN: unbound variable` (or, with the current workflow, the
   explicit *"GITHUB_TOKEN is empty … must be set to 'Read and write
@@ -50,8 +50,8 @@ tag is created (or you run a workflow by hand).
 
 Both setup scripts print the ready-to-paste `gh secret set …` commands (and
 the certificate fingerprints). The keys are secrets and stay out of git
-(`android-signing/`, `fdroid-repo-signing/` are gitignored); the release
-signing key is the app's identity to Android/F-Droid, so keep it stable —
+(`android-signing/`, `fdroid-repo-signing/` are gitignored). The release
+signing key is the app's identity to Android/F-Droid, so keep it stable -
 rotating it forces existing installs to uninstall before upgrading.
 Full background: [`docs/RELEASES.md`](../../docs/RELEASES.md).
 
@@ -63,7 +63,7 @@ Full background: [`docs/RELEASES.md`](../../docs/RELEASES.md).
 * **Why:** the `publish-fdroid` job deploys the F-Droid repository to the
   repo's Pages site (`https://zeront4e.github.io/umbralink/fdroid/repo`).
 * **Note:** the `Configure Pages` step now runs with `enablement: true`, so
-  the first run creates the Pages site itself — this setting only matters
+  the first run creates the Pages site itself - this setting only matters
   if the site was already configured some other way (or for understanding
   what that step does).
 
@@ -79,14 +79,14 @@ Full background: [`docs/RELEASES.md`](../../docs/RELEASES.md).
   rule rejects it.
 * **Symptom when missing:** the *Publish F-Droid repository* job fails with
   `Tag "X.Y.Z" is not allowed to deploy to github-pages due to environment
-  protection rules.` — everything else in the run (including the GitHub
+  protection rules.` - everything else in the run (including the GitHub
   release itself) has already succeeded.
 
 ### 5. (Usually automatic) ghcr.io package visibility
 
 The *Build & push Docker image* job sets the `ghcr.io/zeront4e/umbralink`
 package to **public** via API after pushing. If the API call fails the job
-only warns — in that case do it by hand: *Settings → Packages → `umbralink`
+only warns - in that case do it by hand: *Settings → Packages → `umbralink`
 → Settings → Visibility → Public*, otherwise `docker pull` from other
 machines fails with a manifest-not-found error.
 
@@ -100,19 +100,19 @@ machines fails with a manifest-not-found error.
    or use the manual trigger: *Actions → Release → Run workflow* with
    `tag: X.Y.Z`.
 4. Result: GitHub release (binaries + `.sig` cosign bundles + `CHECKSUMS.txt`),
-   `ghcr.io/zeront4e/umbralink:<version>`, and — for stable versions only —
+   `ghcr.io/zeront4e/umbralink:<version>`, and - for stable versions only -
    the F-Droid repository on Pages. F-Droid clients add
    `https://zeront4e.github.io/umbralink` as the repository address (the
    client appends `/fdroid/repo`).
 
    The Linux release assets: `umbralink-linux-amd64` (the CGO/Fyne GUI
    build), `umbralink-linux-amd64-headless` (the pure‑Go twin of an arch that
-   also got the GUI build — `deploy/client/setup.sh` installs this one, since
+   also got the GUI build - `deploy/client/setup.sh` installs this one, since
    a headless client box has no OpenGL/X11 runtime libraries and the GUI
    binary cannot even run there), `umbralink-linux-arm64` (pure Go), the
    portable `umbralink-<version>-<abi>.AppImage` launcher(s), the Android
    `.apk`, and `CHECKSUMS.txt` (the `.sig` bundles are published too but are
-   not listed in it — the bundles sign the artifacts, they are not artifacts).
+   not listed in it - the bundles sign the artifacts, they are not artifacts).
 
 ## Signing (what the pipeline attests)
 
@@ -121,10 +121,10 @@ machines fails with a manifest-not-found error.
   provides the identity (Fulcio), anchored in the public Rekor transparency
   log. The signed identity is the **workflow URL with the run's ref**
   (`…/release.yml@refs/tags/2.0.1` for a tag run, `…@refs/heads/main` for a
-  manual dispatch) — the verify steps check exactly that identity, so a
+  manual dispatch) - the verify steps check exactly that identity, so a
   signature from another workflow/branch does not pass.
 * **APK** is signed with the `ANDROID_SIGNING_KEY` release key
-  (`apksigner`); **F-Droid index JARs** with `FDROID_REPO_KEY` — independent
+  (`apksigner`); **F-Droid index JARs** with `FDROID_REPO_KEY` - independent
   of cosign.
 * Anyone can verify a published artifact:
 

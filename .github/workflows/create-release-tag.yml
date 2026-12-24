@@ -112,4 +112,4 @@ jobs:
           git push \
             "https://github.com/${{ github.repository }}.git" \
             "refs/tags/${VERSION}:refs/tags/${VERSION}"
-          echo "Pushed tag '${VERSION}' — the Release workflow will now build and publish."
+          echo "Pushed tag '${VERSION}' - the Release workflow will now build and publish."

@@ -6,7 +6,7 @@
 # OUTBOUND-ONLY peer: it dials the server over QUIC/UDP and publishes NO ports.
 # At once it (a) reaches services exposed by the server / other clients, and
 # (b) exposes its own local services to them via -service (relayed to
-# 127.0.0.1:<port> in THIS container's network namespace — see DOCKER.md,
+# 127.0.0.1:<port> in THIS container's network namespace - see DOCKER.md,
 # "Client", for how to make the tunneled process reachable there).
 #
 # What this script does:
@@ -20,7 +20,7 @@
 # Required environment:
 #   UMBRALINK_SERVER_HOST   server name or IP (e.g. vpn.example.com)
 #   UMBRALINK_PASSWORD      passphrase for the identity key. Read from the
-#                           environment only — never stored on disk, never put
+#                           environment only - never stored on disk, never put
 #                           on the command line (the binary resolves it itself).
 # Optional:
 #   UMBRALINK_CLIENT_NAME   client name (required only to create a fresh identity)

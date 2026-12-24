@@ -1,6 +1,6 @@
 ### Install via F-Droid (custom repository)
 
-The app is not in the official F-Droid repository; install it from the
+The app is not in the official F-Droid repository. Install it from the
 project's own F-Droid repository:
 
 1. Install [F-Droid](https://f-droid.org) (Droid-ify and Neo Store accept the

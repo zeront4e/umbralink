@@ -141,7 +141,7 @@ func TestStatusBarTruncatesLongErrors(t *testing.T) {
 		t.Fatal("status bar did not receive the error text")
 	}
 
-	// At phone width (compact layout) the bar must stay one line tall — a
+	// At phone width (compact layout) the bar must stay one line tall - a
 	// wrapping label of this text would be many lines and grow the footer.
 	a.win.Resize(fyne.NewSize(390, 844))
 
@@ -220,7 +220,7 @@ func TestIdentityTabNoIdentityFitsPhone(t *testing.T) {
 // TestCompactContentFitsPhoneWidth is a regression test for the horizontal
 // overflow on a portrait phone: AppTabs reports the maximum min size of ALL
 // tab contents, and the driver renders content at its min width even when the
-// window is narrower — so if any one tab's minimum is wider than the screen,
+// window is narrower - so if any one tab's minimum is wider than the screen,
 // the whole UI overflows and pans sideways. In the compact layout every tab
 // and the window content must therefore stay within the narrowest common
 // phone (320 logical px wide). The identity "Key ID" label row, the
@@ -291,7 +291,7 @@ func TestServerRowFitsPhone(t *testing.T) {
 	a.applyServerRow(row, a.entries[0], 0, true, true, false)
 
 	// The width the row gets at the narrowest phone (320px): the canvas
-	// minus the tab padding (16) and the card side inset (12) on each side —
+	// minus the tab padding (16) and the card side inset (12) on each side -
 	// the row's own padding and the card inset are already inside
 	// MinSize().Width.
 	const rowAvailableWidth = 320 - 2*(16+12)
@@ -362,7 +362,7 @@ func TestServerRowStacksNameAndAddrFullWidth(t *testing.T) {
 }
 
 // TestServicesHeaderOneLinePerPeer is a regression test for the compact peer
-// header in the Services tab: each member gets ONE line — the online/offline
+// header in the Services tab: each member gets ONE line - the online/offline
 // status dot plus the name and role. The old stacked header carried a
 // "local: IP" line that repeated the address already shown on every service
 // row below it, so the dot and the name must share a line and no "local:"
@@ -404,7 +404,7 @@ func TestServicesHeaderOneLinePerPeer(t *testing.T) {
 			}
 		case *widget.Icon:
 			// The dot's resource is a ThemedResource, whose Name() carries a
-			// color-name prefix — match the wrapped name's suffix.
+			// color-name prefix - match the wrapped name's suffix.
 			if n := c.Resource.Name(); strings.HasSuffix(n, "peer-online.svg") || strings.HasSuffix(n, "peer-offline.svg") {
 				dot = c
 			}
@@ -432,7 +432,7 @@ func TestServicesHeaderOneLinePerPeer(t *testing.T) {
 	}
 
 	// Same line: the name (which may wrap to a second line) must vertically
-	// overlap the dot, and sit to its right — not below it (the old stacked
+	// overlap the dot, and sit to its right - not below it (the old stacked
 	// header).
 	nPos, nSize := name.Position(), name.Size()
 	dPos, dSize := dot.Position(), dot.Size()
@@ -483,7 +483,7 @@ func TestTabBarIconOnlyInCompact(t *testing.T) {
 
 // TestMyServiceRowNameNotSquashed is a regression test for the "my services"
 // row: the service name used to sit in the border's left slot, which Fyne
-// sizes at the label's MinSize — a few pixels for a wrapping label — so the
+// sizes at the label's MinSize - a few pixels for a wrapping label - so the
 // name wrapped down a 16px column instead of spanning the row. The name is
 // now the expanding center content and must lay out at the row's width.
 func TestMyServiceRowNameNotSquashed(t *testing.T) {
@@ -543,7 +543,7 @@ func TestMyServiceRowNameNotSquashed(t *testing.T) {
 // being wrapped in a type the canvas tree walker cannot descend into (only
 // *fyne.Container and fyne.Widget nodes are walked). If the wrapper is not a
 // walker-visible type, the painter visits it as an empty leaf and the whole
-// UI behind it never renders — the window shows only the theme background.
+// UI behind it never renders - the window shows only the theme background.
 // The canvas capture (which walks the same tree the driver does) must
 // therefore contain the rendered widgets and gradient field, not one flat
 // background color.
@@ -567,6 +567,6 @@ func TestRootContentRenders(t *testing.T) {
 	// A rendered UI (gradient field + text + icons) has many colors; a blank
 	// window is a single uniform background color.
 	if n := len(seen); n < 64 {
-		t.Fatalf("capture has only %d distinct colors, want a rendered UI — the root content is probably not walker-visible", n)
+		t.Fatalf("capture has only %d distinct colors, want a rendered UI - the root content is probably not walker-visible", n)
 	}
 }

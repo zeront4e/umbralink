@@ -23,7 +23,7 @@ import java.io.OutputStream;
  * Trampoline activity that receives the system camera's capture result.
  *
  * Why this exists: Samsung's camera, when launched with the
- * android.media.action.IMAGE_CAPTURE action, enters "attach mode" — it keeps
+ * android.media.action.IMAGE_CAPTURE action, enters "attach mode" - it keeps
  * the captured JPEG in memory and, on the confirm (OK) button, hands the image
  * back to the caller through the activity *result* (setResult + finish). It
  * never writes the image to the EXTRA_OUTPUT Uri or to disk. The only way to
@@ -34,9 +34,9 @@ import java.io.OutputStream;
  * pre-built classes.dex), so this class is compiled separately and injected as
  * classes2.dex by build-android.sh.
  *
- * Flow: onCreate reads the "output" extra (the destination file path) —
+ * Flow: onCreate reads the "output" extra (the destination file path) -
  * validating the caller (only the app's own uid) and the path (must resolve
- * inside the app's private files/cache dir; see isInsideAppStorage) — creates
+ * inside the app's private files/cache dir; see isInsideAppStorage) - creates
  * a MediaStore item the camera can use as EXTRA_OUTPUT, and launches the system
  * camera. onActivityResult receives the image (from the result Uri, the
  * EXTRA_OUTPUT Uri, or the MediaStore item, in that order) and writes the JPEG
@@ -44,7 +44,7 @@ import java.io.OutputStream;
  * activity and polls the output path for the result.
  *
  * On every exit the activity writes a small done marker file
- * (output path + ".done") — after the JPEG on a capture, and on its own when
+ * (output path + ".done") - after the JPEG on a capture, and on its own when
  * the user canceled or the launch failed. The native poll watches the marker
  * so a cancel returns immediately instead of waiting out the timeout. The
  * marker is written AFTER the image (and the image write is flushed+closed
@@ -77,8 +77,8 @@ public class CameraCaptureActivity extends Activity {
         // captured JPEG is written to with the app's own uid, so a foreign
         // app could start it with a crafted path and overwrite the app's own
         // data files. Only the app itself (whose C bridge runs under the
-        // app's own uid) may use it; any other caller — including the shell
-        // uid used by `am start` from adb — is refused outright, without
+        // app's own uid) may use it; any other caller - including the shell
+        // uid used by `am start` from adb - is refused outright, without
         // writing the image or the done marker (the native side then degrades
         // to its capture timeout, which is the designed backstop).
         if (Binder.getCallingUid() != Process.myUid()) {
@@ -385,7 +385,7 @@ public class CameraCaptureActivity extends Activity {
 
     /**
      * True when the path, after resolving relative components, lies strictly
-     * inside one of the app's private directories (files or cache) — the only
+     * inside one of the app's private directories (files or cache) - the only
      * places the app owns on the shared /data partition.
      */
     private boolean isInsideAppStorage(String path) {

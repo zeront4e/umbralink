@@ -1,4 +1,4 @@
-# umbralink image — server AND client roles (headless, pure Go / CGO off via -tags nogui).
+# umbralink image - server AND client roles (headless, pure Go / CGO off via -tags nogui).
 #
 #   docker build -f deploy/docker/Dockerfile -t umbralink:local .
 #   docker build -f deploy/docker/Dockerfile --build-arg VERSION=1.2.3 -t umbralink:local .

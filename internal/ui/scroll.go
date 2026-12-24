@@ -61,7 +61,7 @@ func shadowlessScroll(content fyne.CanvasObject) *container.ThemeOverride {
 const scrollContentInset = 16.0
 
 // hInsetLayout lays out its single child inset by a fixed margin on the left
-// and right (no top/bottom inset — the surrounding NewPadded handles those).
+// and right (no top/bottom inset - the surrounding NewPadded handles those).
 type hInsetLayout struct {
 	inset float32
 }

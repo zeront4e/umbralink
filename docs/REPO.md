@@ -1,7 +1,7 @@
 # Repository layout
 
 The tree is organized as a pipeline: **source** (`cmd/`, `internal/`,
-`tools/` — the Go module root) → **build** (`build/` → `dist/`) →
+`tools/` - the Go module root) → **build** (`build/` → `dist/`) →
 **deploy** (`deploy/`), with **docs** (`docs/`) and **tests** (`test/`)
 alongside.
 
@@ -19,8 +19,8 @@ internal/security/              composite Ed25519+ML-DSA-65 identity + client TL
 internal/keepalive/             background keep-alive on Android (wake lock + battery exemption)
 internal/platform/              native hooks (Android) with portable fallbacks
 internal/version/               name/version (overridable via -ldflags)
-tools/                          Go build helpers (apkpatch, manifestpatch — run via `go run`) and
-                                fdroidrepo — standalone tool/module (github.com/zeront4e/fdroidrepo) that
+tools/                          Go build helpers (apkpatch, manifestpatch - run via `go run`) and
+                                fdroidrepo - standalone tool/module (github.com/zeront4e/fdroidrepo) that
                                 builds and signs the custom F-Droid repository (+ its README and skill/)
 docs/DESIGN.md                  product intent and rationale (historical)
 docs/SERVER.md                  server reference: commands, TLS, auth, join requests, web UI, config
@@ -39,7 +39,7 @@ build/assets/                   build inputs (app icon used by the Android + App
 build/fdroid/app.json           app metadata published in the F-Droid repository index
 build/android/signing/          committed public Fyne debug signing assets (--debug only)
 test/local/                     end-to-end local test: server + two clients + join flow (test.sh)
-deploy/docker/                  Docker image — one image, two roles (server + client via UMBRALINK_ROLE)
+deploy/docker/                  Docker image - one image, two roles (server + client via UMBRALINK_ROLE)
                                 + server-/client-entrypoint.sh, compose.yml + compose.client.yml, DOCKER.md, state in data/ (server) + client-data/ (client)
 deploy/homeserver/              non-Docker homeserver install (systemd): setup.sh + instructions
 dist/                           build output (gitignored)

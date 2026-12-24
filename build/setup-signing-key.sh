@@ -21,7 +21,7 @@
 #   release-key.b64    base64 of release-key.pk8 (ready for `gh secret set`)
 #   release-cert.b64   base64 of release-cert.pem
 #
-# It prints the certificate's SHA-256 fingerprint — that is the APK signer
+# It prints the certificate's SHA-256 fingerprint - that is the APK signer
 # fingerprint shown by `apksigner verify --print-certs` and recorded in the
 # F-Droid repository index.
 #

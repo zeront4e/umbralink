@@ -88,7 +88,7 @@ func (a *App) refreshIdentityTab() {
 	// instead of pinning the row's minimum width.
 	name := wrappingLabelWithStyle("Name: "+meta.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	// Wrapping (not plain) labels: their min width is only the longest word,
-	// so these rows cannot pin the tab wider than a narrow (phone) screen —
+	// so these rows cannot pin the tab wider than a narrow (phone) screen -
 	// AppTabs reports the max min size of all tabs, and a single plain label
 	// plus a full-text button in one row overflowed the phone and made the
 	// whole canvas pan sideways.

@@ -2,7 +2,7 @@
 # umbralink server role (UMBRALINK_ROLE=server, the default).
 #
 # Reached from entrypoint.sh, which has already dropped privileges to
-# UMBRALINK_UID:GID and chowned the data directory — this script runs
+# UMBRALINK_UID:GID and chowned the data directory - this script runs
 # unprivileged and owns everything the server reads or writes under /data:
 #   /data/configuration.yml        server config (live-reloaded when valid)
 #   /data/join-requests.json       pending join requests (server-managed)

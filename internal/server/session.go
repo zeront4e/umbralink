@@ -20,8 +20,8 @@ import (
 
 // errSilentAuthDrop marks an auth rejection that must end the session
 // without any protocol reply (see verifyAuth): the requester is not
-// authenticated and carries no pre-authentication data, so replying — even
-// with an error — would reveal the endpoint. handleSession closes the
+// authenticated and carries no pre-authentication data, so replying - even
+// with an error - would reveal the endpoint. handleSession closes the
 // session directly when it sees this error.
 var errSilentAuthDrop = errors.New("silent auth drop")
 
@@ -269,8 +269,8 @@ func (s *Server) verifyAuth(auth protocol.Auth, nonce []byte, cfg *config.File, 
 	// confirm the endpoint, probe client names, and tell registered from
 	// unregistered keys. A claimed registered name is the exception: its
 	// failure is a real operator misconfiguration the client must diagnose.
-	// The join path is different — possession of its token is the
-	// pre-authentication — so protocol replies stay there.
+	// The join path is different - possession of its token is the
+	// pre-authentication - so protocol replies stay there.
 	silentRejection := func() bool {
 		return !isJoinPath && cfg.ClientByName(auth.ClientName) == nil
 	}
@@ -344,7 +344,7 @@ func (s *Server) verifyAuth(auth protocol.Auth, nonce []byte, cfg *config.File, 
 	// dropped without a reply (and never recorded). On a join path
 	// (or when no join token is set, back-compat) keys whose signed
 	// creation time is already past the expiry are rejected, then a join
-	// request is recorded for admin approval — but only if the claimed name
+	// request is recorded for admin approval - but only if the claimed name
 	// could be a valid config entry.
 	if now.Sub(claimed) > cfg.Server.EffectiveKeyExpiry() {
 		if !isJoinPath {

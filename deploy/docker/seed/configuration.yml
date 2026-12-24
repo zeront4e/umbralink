@@ -2,7 +2,7 @@
 #
 # Copied to deploy/docker/data/configuration.yml by server-entrypoint.sh on
 # first container start (it replaces the join-path value with a fresh random token).
-# After the first start, edit deploy/docker/data/configuration.yml directly —
+# After the first start, edit deploy/docker/data/configuration.yml directly -
 # the server reloads it live, and only valid files are applied.
 #
 # See docs/configuration.example.yml / README.md for the full schema.

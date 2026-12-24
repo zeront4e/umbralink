@@ -7,13 +7,13 @@
 // strategies:
 //
 //  1. Standard X.509 verification against the system CA store (or a supplied
-//     CA bundle) — the secure default for deployments with a trusted CA.
-//  2. Certificate pinning — the client pins the SHA-256 hash of the server's
+//     CA bundle) - the secure default for deployments with a trusted CA.
+//  2. Certificate pinning - the client pins the SHA-256 hash of the server's
 //     leaf certificate, which is ideal for self-signed / ephemeral servers and
 //     resists a mis-issued or rogue CA. Because the pin is a hash, it also
 //     authenticates the server against a future quantum attacker even when the
 //     certificate itself is a classical (e.g. ACME) certificate.
-//  3. Insecure (verification disabled) — intended for local development only.
+//  3. Insecure (verification disabled) - intended for local development only.
 //
 // Key exchange is hybrid post-quantum (X25519MLKEM768 and friends); see
 // DefaultCurvePreferences.

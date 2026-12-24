@@ -16,7 +16,7 @@ import (
 // TestSettingsTabBuildsWithEnabledChecks is a regression test for a startup
 // hang: Fyne fires Check.OnChanged from SetChecked during construction. The
 // idle-disconnect callback calls refreshSettingsTab, so when the saved setting
-// was true (the default) building the tab recursed forever — the GUI logged
+// was true (the default) building the tab recursed forever - the GUI logged
 // its start line and never showed a window. Callbacks must be attached only
 // after the initial SetChecked.
 func TestSettingsTabBuildsWithEnabledChecks(t *testing.T) {
@@ -77,7 +77,7 @@ func TestSettingsTabBuildsWithEnabledChecks(t *testing.T) {
 // settings path clipping on the phone: the old horizontal "name: path" row
 // gave the wrapping path only its tiny minimum width (a few pixels), which
 // clipped the path to "/da". Each row must stack the name on top with the
-// full path below it, and the path must wrap at the row's full width — its
+// full path below it, and the path must wrap at the row's full width - its
 // minimum width stays small, so a long path cannot pin the tab past the
 // phone.
 func TestSettingsFileRowsStackPathBelowLabel(t *testing.T) {
@@ -128,7 +128,7 @@ func TestSettingsFileRowsStackPathBelowLabel(t *testing.T) {
 		}
 
 		// The wrapping label's minimum width is a couple of paddings, not the
-		// path length (~400px) — that is what used to clip it on the phone.
+		// path length (~400px) - that is what used to clip it on the phone.
 		if w := path.MinSize().Width; w > 100 {
 			t.Errorf("%s row: path MinSize width = %v, want <= 100 (wrapping must not pin the tab)", name.Text, w)
 		}

@@ -115,7 +115,7 @@ const (
 	// maxAnnouncedDescription bounds the human-readable description length.
 	maxAnnouncedDescription = 256
 	// maxFleetIconBytes bounds the announced icons across ALL clients
-	// together (64 MiB). The topology — carrying every client's icons — is
+	// together (64 MiB). The topology - carrying every client's icons - is
 	// re-marshaled and re-sent to every peer on each broadcast, so the
 	// fleet total (not just one client's share) bounds the memory and
 	// bandwidth a fleet of cooperating clients can force.

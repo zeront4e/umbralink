@@ -124,7 +124,7 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 	}
 
 	// The reachability is probed by the client itself (against
-	// 127.0.0.1), so it is only shown while connected — without a session
+	// 127.0.0.1), so it is only shown while connected - without a session
 	// there is no probe and the column would be an unexplained wall of dots.
 	right := []fyne.CanvasObject{}
 

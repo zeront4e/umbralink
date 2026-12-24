@@ -72,7 +72,7 @@ ADB_BIN=""
 SERIAL="${SERIAL:-}"
 
 #--- adb discovery / download -------------------------------------------------
-# file_sha256 <file> — the file's SHA-256 hex digest (sha256sum, shasum fallback).
+# file_sha256 <file> - the file's SHA-256 hex digest (sha256sum, shasum fallback).
 file_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | awk '{print $1}'

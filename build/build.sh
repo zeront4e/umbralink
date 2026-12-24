@@ -13,7 +13,7 @@
 #
 # GUI builds additionally produce a portable AppImage
 # (umbralink-<version>-<abi>.AppImage) that launches the binary in GUI mode
-# and embeds the .desktop entry + icon — fully relocatable, no absolute
+# and embeds the .desktop entry + icon - fully relocatable, no absolute
 # paths. appimagetool is used if present on PATH, otherwise it is downloaded
 # into ./third_party/.appimage. The AppImage is a launcher: like the bare
 # GUI binary it still needs the system's OpenGL/X11 runtime libraries.
@@ -78,7 +78,7 @@ LD_FLAGS="-s -w -X github.com/zeront4e/umbralink/internal/version.Version=${VERS
 
 # --- build helpers -----------------------------------------------------------
 
-# cc_for_arch <goarch> — print the C cross compiler for the target arch (or
+# cc_for_arch <goarch> - print the C cross compiler for the target arch (or
 # nothing if unavailable). Always returns 0 so it is safe under `set -e`.
 cc_for_arch() {
   local c=""
@@ -90,7 +90,7 @@ cc_for_arch() {
   return 0
 }
 
-# wants_gui <goarch> — true if this arch should attempt the CGO GUI build.
+# wants_gui <goarch> - true if this arch should attempt the CGO GUI build.
 wants_gui() {
   case "$GUI_ARCHS" in
     none) return 1 ;;
@@ -117,7 +117,7 @@ build_bin() {
   return 0
 }
 
-# appimage_tool — locate appimagetool for creating .AppImage files: prefer
+# appimage_tool - locate appimagetool for creating .AppImage files: prefer
 # PATH, then the copy downloaded into ./third_party/.appimage; download it
 # from the upstream release if absent. Prints the path, or nothing if it
 # cannot be obtained. Always returns 0 so it is safe under `set -e`.
@@ -130,7 +130,7 @@ build_bin() {
 APPIMAGE_VERSION="1.9.1"
 APPIMAGE_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 
-appimage_sha_ok() { # appimage_sha_ok <file> — exit 0 when the file's sha256 matches
+appimage_sha_ok() { # appimage_sha_ok <file> - exit 0 when the file's sha256 matches
   local actual
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$1" | awk '{print $1}')"
@@ -182,7 +182,7 @@ appimage_tool() {
 
 # make_appimage <binary> <abi dir, e.g. x86_64> <output .AppImage> <icon file or ""> <appimagetool>
 # Builds a portable AppImageType 2 AppImage that launches the binary in GUI
-# mode, embedding the .desktop entry and the icon — no absolute paths, fully
+# mode, embedding the .desktop entry and the icon - no absolute paths, fully
 # relocatable. Layout appimagetool expects: <base>.desktop and the icon file
 # at the payload root, plus the <base>.AppImage metadata file that marks it
 # as AppImageType 2 (DesktopEntry/IconName).
@@ -199,7 +199,7 @@ make_appimage() {
 Type=Application
 Name=umbralink
 GenericName=WebTransport VPN
-Comment=umbralink ${VERSION} client — loopback WebTransport over QUIC/HTTP3
+Comment=umbralink ${VERSION} client - loopback WebTransport over QUIC/HTTP3
 Exec=umbralink
 Icon=umbralink
 Terminal=false
@@ -210,7 +210,7 @@ EOF
   cp "$payload/${base}.desktop" "$payload/usr/share/applications/umbralink.desktop"
   cat > "$payload/AppRun" <<'EOF'
 #!/bin/sh
-# umbralink AppImage entry point — launch the GUI client.
+# umbralink AppImage entry point - launch the GUI client.
 exec "${APPDIR}/usr/bin/umbralink" client "$@"
 EOF
   chmod 755 "$payload/AppRun"
@@ -288,7 +288,7 @@ for t in "${TARGETS[@]}"; do
   else
     # The GUI binary is CGO and ldd-links libGL/libX11/libwayland: on a
     # headless box it cannot even run "version". Ship the pure-Go (nogui)
-    # twin alongside it — deploy/client/setup.sh installs THIS one, so a
+    # twin alongside it - deploy/client/setup.sh installs THIS one, so a
     # systemd client service works on a machine without the GL/X11 runtime
     # libraries.
     build_bin "$DIST/umbralink-${goos}-${goarch}-headless" "$goos" "$goarch" 0 "nogui"

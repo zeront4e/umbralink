@@ -120,7 +120,7 @@ type Options struct {
 	// authentication (services this client exposes).
 	Services []protocol.Service
 	// ServiceAddr is the address at which this client's OWN services are
-	// reached locally when a peer's tunneled connection/datagram arrives —
+	// reached locally when a peer's tunneled connection/datagram arrives -
 	// an IP or a hostname (resolved per dial). Default "127.0.0.1" when
 	// empty. Set this to reach services that live outside the client's own
 	// network namespace (e.g. a sibling container's name, or the Docker host
@@ -582,7 +582,7 @@ func (c *Client) Topology() protocol.Topology {
 }
 
 // BindErrors returns local listener bind errors (e.g. port in use), keyed by
-// "ip:port/proto" — for UI display.
+// "ip:port/proto" - for UI display.
 func (c *Client) BindErrors() map[string]error {
 	return c.listeners.bindErrors()
 }
@@ -1144,7 +1144,7 @@ func (c *Client) pingInterval() time.Duration {
 // pingLoop probes latency, slowing down when the link is idle. It is also the
 // control-plane liveness watchdog: if no control message (a pong, a topology
 // update, a service status, ...) arrives for several ping cycles, the QUIC
-// transport is still "alive" but the control stream has gone deaf — a zombie
+// transport is still "alive" but the control stream has gone deaf - a zombie
 // session with a stale topology and service statuses in the UI and local
 // listeners dialing into a dead relay. It tears the session down so the
 // supervisor redials and re-receives the current topology and statuses.
@@ -1186,8 +1186,8 @@ func (c *Client) pingLoop() {
 
 // watchControlLiveness closes the session when the control plane has been
 // silent for several ping cycles. Pongs are control messages, so a healthy
-// session refreshes lastControl within one cycle; silence means the server —
-// or the path to it — stopped answering without the QUIC transport noticing
+// session refreshes lastControl within one cycle; silence means the server -
+// or the path to it - stopped answering without the QUIC transport noticing
 // (a half-open network, a stuck stream after a Wi-Fi/sleep transition). The
 // window follows the current cadence: three cycles is about 6 s while the
 // tunnel is in use and about 90 s when it is idle (matching the slow idle

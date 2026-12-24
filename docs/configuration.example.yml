@@ -80,13 +80,13 @@ server:
   # This example file deliberately ships with an EMPTY join-path: any token
   # written here would be a publicly known endpoint. `umbralink server init`
   # mints a fresh random token, writes it into the config, and prints the
-  # join endpoint once — run it (or set a token you generate yourself)
+  # join endpoint once - run it (or set a token you generate yourself)
   # before starting a real server.
   #
   # Semantics: when set, only the secret join path records join requests;
   # the default path /umbralink serves registered clients only. When empty,
   # join requests are also accepted on the default path /umbralink
-  # (back-compat) — i.e. this file is a schema reference, not a
+  # (back-compat) - i.e. this file is a schema reference, not a
   # ready-to-run configuration.
   join-path: ""
 
@@ -108,7 +108,7 @@ server:
     # Let's Encrypt (ACME, HTTP-01) managed in-process: the server obtains
     # and renews a real certificate for this domain itself, so clients can
     # rely on normal system trust (no pinning). The certificate is issued at
-    # startup — if it cannot be issued (e.g. the domain does not resolve to
+    # startup - if it cannot be issued (e.g. the domain does not resolve to
     # this host yet, or port 80 is not reachable from the internet), the
     # server refuses to start and retries. The ACME HTTP-01 challenge is
     # answered by the server on acme-http-port (default 80). Mutually

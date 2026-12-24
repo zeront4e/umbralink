@@ -10,7 +10,7 @@ import (
 
 // TestAuditKeygenOverwriteBackup covers the keygen overwrite guard: an
 // existing identity file (the only copy of the client's private key) is never
-// clobbered silently — a non-interactive run without -force is refused,
+// clobbered silently - a non-interactive run without -force is refused,
 // -force (or an explicit yes on a terminal) backs the old file up first
 // (0600, in the same directory) and proceeds, and a declined prompt touches
 // nothing.

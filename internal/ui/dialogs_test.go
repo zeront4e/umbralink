@@ -257,8 +257,8 @@ func TestFormDialogShortStaysNatural(t *testing.T) {
 }
 
 // TestFormDialogConfirmTracksValidation drives the confirm-button state
-// machine: it must stay disabled while any field is invalid — including
-// fields the user has never touched — and enable exactly when every field
+// machine: it must stay disabled while any field is invalid - including
+// fields the user has never touched - and enable exactly when every field
 // validates. Tapping it only confirms when the whole form is valid.
 func TestFormDialogConfirmTracksValidation(t *testing.T) {
 	fyneApp := test.NewApp()
@@ -863,7 +863,7 @@ func TestFormHintTextFitsPhoneCanvas(t *testing.T) {
 		}
 
 		// The hint line is a single-line canvas.Text rendered at the caption
-		// size — measure it exactly as the driver would.
+		// size - measure it exactly as the driver would.
 		capSize := form.Theme().Size(theme.SizeNameCaptionText)
 		drv := fyne.CurrentApp().Driver()
 
@@ -996,7 +996,7 @@ func TestErrorModalShowsFullTextAndCopies(t *testing.T) {
 
 // TestJoinRequestModal is a regression test for the awaiting-approval
 // modal: the status bar is one truncated line, so the full explanation and
-// the key ID must be presented in a modal — the key ID in its own label,
+// the key ID must be presented in a modal - the key ID in its own label,
 // Selectable (long-press copy on a phone), with a button that copies just
 // the key ID. The modal must fit a phone canvas.
 func TestJoinRequestModalCopiesKeyID(t *testing.T) {

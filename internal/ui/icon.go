@@ -8,7 +8,7 @@ import (
 	"fyne.io/fyne/v2"
 )
 
-// iconPNG is the embedded umbralink mark — the same art as
+// iconPNG is the embedded umbralink mark - the same art as
 // umbralink-icon.png at the repository root and logo.png in
 // internal/server (which the web UI serves at /logo.png).
 //

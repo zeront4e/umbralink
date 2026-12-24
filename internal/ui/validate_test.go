@@ -23,7 +23,7 @@ func TestNameValidator(t *testing.T) {
 		}
 	}
 
-	// Note: "client-" (trailing dash) is intentionally valid — the server's
+	// Note: "client-" (trailing dash) is intentionally valid - the server's
 	// config.ValidateName accepts it, and the validator mirrors it exactly.
 	invalid := []string{"", "  ", "Client", "client_a", "-client", "client..a", strings.Repeat("a", 64)}
 

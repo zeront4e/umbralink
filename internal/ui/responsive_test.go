@@ -17,7 +17,7 @@ import (
 )
 
 // findLiveRow locates the first serverRow (and its listItem wrapper) in the
-// list's scroller content — the live pooled rows, as opposed to the template.
+// list's scroller content - the live pooled rows, as opposed to the template.
 // The list keeps a row at its size across a refresh, so this is the only way
 // to assert the geometry a row actually has on screen after a wide→compact
 // switch (the bug this suite guards).
@@ -92,7 +92,7 @@ func offsetIn(root, target fyne.CanvasObject) (fyne.Position, bool) {
 // "Connect"/"Edit"/"Delete" button text) is reused when the window shrinks to
 // a phone and the button text drops to icon-only. The row's size is unchanged,
 // so Fyne would never re-run the card's border/box layout and the stale wide
-// action-box width would survive — computing the name's width (size − left −
+// action-box width would survive - computing the name's width (size − left −
 // right) as negative, i.e. the name and icon vanish. applyServerRow forces a
 // re-layout so the name must keep a positive width.
 func TestServerRowRelayoutsOnCompactSwitch(t *testing.T) {
@@ -127,7 +127,7 @@ func TestServerRowRelayoutsOnCompactSwitch(t *testing.T) {
 	}
 
 	// The compact action box is icon-only, so its width must drop to roughly
-	// three small buttons — not the wide "Connect/Edit/Delete" text width.
+	// three small buttons - not the wide "Connect/Edit/Delete" text width.
 	if w := row.conn.Size().Width; w > 60 {
 		t.Errorf("connect button width = %v, want <= 60 (icon-only in the compact layout)", w)
 	}
@@ -167,13 +167,13 @@ func TestFormDialogFitsCanvasWidth(t *testing.T) {
 	// The cap must keep the modal at its intended (canvas-bounded) dialog
 	// width. Uncapped, the long label inflates the popup's minimum past the
 	// window, so Fyne sizes it to the full canvas (and, if ever laid out at
-	// its minimum, centers it off-screen and clips both edges — the modal's
+	// its minimum, centers it off-screen and clips both edges - the modal's
 	// title and left labels run off the left of the phone). Capped, it stays
 	// the dialog width and is centered with a margin.
 	want := dialogWidth(win)
 
 	if got := popup.Size().Width; got > want {
-		t.Errorf("popup width = %v, want <= %v (the dialog width) — the modal must not be inflated past the window by long form text",
+		t.Errorf("popup width = %v, want <= %v (the dialog width) - the modal must not be inflated past the window by long form text",
 			got, want)
 	}
 
@@ -284,7 +284,7 @@ func TestServerRowGrowsForWrappedAddress(t *testing.T) {
 		row.Size(), row.sub.Size().Width, subH, oneLine, pos, bottom, edge)
 
 	if bottom > edge+1 {
-		t.Errorf("address bottom = %v, card surface ends at %v — the wrapped address overflows the card",
+		t.Errorf("address bottom = %v, card surface ends at %v - the wrapped address overflows the card",
 			bottom, edge)
 	}
 }

@@ -86,7 +86,7 @@
   // (target=_blank) that open the service in a new browser tab.
   function servicesCell(peer) {
     var services = peer.services || [];
-    if (!services.length) return '—';
+    if (!services.length) return '-';
     return services.map(function (s) {
       var ports = (s.ports || []).map(function (p) { return p.port + '/' + p.protocol; }).join(', ');
       var label = s.name + (ports ? ' (' + ports + ')' : '');
@@ -120,7 +120,7 @@
           '<td><span class="dot ' + (p.online ? 'on' : 'off') + '"></span>' + esc(p.id) +
           (p.server ? ' <span class="muted">(server)</span>' : '') + '</td>' +
           '<td>' + esc(p.ip) + '</td>' +
-          '<td>' + (p.online ? servicesCell(p) : '—') + '</td>' +
+          '<td>' + (p.online ? servicesCell(p) : '-') + '</td>' +
           '</tr>';
       }).join('');
     }).catch(function () {});
@@ -128,7 +128,7 @@
 
   // ---------------- join requests ----------------
   function fmtSeen(iso) {
-    if (!iso) return '—';
+    if (!iso) return '-';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return iso;
     function p(n) { return n < 10 ? '0' + n : '' + n; }
@@ -185,7 +185,7 @@
           '<td>' + esc(fmtSeen(q['created-at'])) + '</td>' +
           '<td>' + esc(fmtSeen(q['first-seen'])) + '</td>' +
           '<td>' + esc(q.attempts) + '</td>' +
-          '<td>' + esc(q.source || '—') + '</td>' +
+          '<td>' + esc(q.source || '-') + '</td>' +
           '<td class="row row-end">' +
             '<button class="small" data-act="approve" data-fp="' + esc(q.fingerprint) + '">Approve</button> ' +
             '<button class="small" data-act="reject" data-fp="' + esc(q.fingerprint) + '">Reject</button>' +
@@ -289,7 +289,7 @@
       t.cert = val('t-cert'); t.key = val('t-key');
       t['self-signed'] = false; t['acme-domain'] = ''; t['acme-email'] = ''; t['acme-http-port'] = 0;
     } else {
-      // Self-signed mode: clearing cert/key/acme is enough — buildTLS
+      // Self-signed mode: clearing cert/key/acme is enough - buildTLS
       // generates a self-signed cert whenever neither is set, so leave the
       // self-signed flag untouched to avoid a spurious config diff.
       t.cert = ''; t.key = '';
@@ -506,7 +506,7 @@
       if (seq !== validateSeq || !d) return;
       if (d.valid) {
         setSaveEnabled(true);
-        setAllStatus(dirty ? 'Unsaved changes — all values valid.' : '', 'muted');
+        setAllStatus(dirty ? 'Unsaved changes - all values valid.' : '', 'muted');
       } else {
         setSaveEnabled(false);
         setAllStatus(d.error || 'Invalid configuration.', 'err');
@@ -607,7 +607,7 @@
       .then(function (res) {
         if (res.ok) {
           if (res.d.revision) { rawRevision = res.d.revision; revision = res.d.revision; }
-          setStatus('Saved at ' + fmtTime() + ' — configuration applied.', 'ok');
+          setStatus('Saved at ' + fmtTime() + ' - configuration applied.', 'ok');
           refreshStatus(); loadStructured();
         }
         else setStatus('Save failed: ' + (res.d && res.d.error || 'unknown error'), 'err');

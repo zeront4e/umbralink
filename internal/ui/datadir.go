@@ -28,10 +28,10 @@ var fileOwnedByUser = platform.UserOwned
 //
 // The user-chosen location is recorded in a plain-text pointer file inside
 // the default data directory, and the default directory is only created 0700
-// at the first save — not at startup. On a shared host a local user who can
+// at the first save - not at startup. On a shared host a local user who can
 // write there can therefore pre-plant a pointer (or a foreign target
 // directory) that would make the app load an attacker's identity and server
-// list — including entries with verification off — as if they were ours.
+// list - including entries with verification off - as if they were ours.
 //
 // The chain is verified link by link:
 //

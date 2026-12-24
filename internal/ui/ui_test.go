@@ -34,7 +34,7 @@ func blackholeUDP(t *testing.T) (net.PacketConn, int) {
 }
 
 // newConnectTestApp builds an App with a stored (and unlocked-via-password)
-// identity, so a connect() never shows the identity dialogs — the background
+// identity, so a connect() never shows the identity dialogs - the background
 // doConnect goroutine then performs no text measurement (which is not safe to
 // run concurrently with the test's own layout work).
 func newConnectTestApp(t *testing.T, entries []client.ServerEntry) *App {
@@ -90,7 +90,7 @@ func TestConnectDoesNotDeadlock(t *testing.T) {
 
 	select {
 	case <-done:
-		// connect() returned — no deadlock.
+		// connect() returned - no deadlock.
 	case <-time.After(3 * time.Second):
 		t.Fatal("connect() did not return: UI thread self-deadlock")
 	}

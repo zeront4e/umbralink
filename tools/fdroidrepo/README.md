@@ -1,6 +1,6 @@
 # fdroidrepo
 
-`github.com/zeront4e/fdroidrepo` — build and sign a self-hosted,
+`github.com/zeront4e/fdroidrepo` - build and sign a self-hosted,
 F-Droid-compatible repository for a prebuilt Android APK.
 
 Point the F-Droid client (or Droid-ify / Neo Store) at the repository URL and
@@ -47,7 +47,7 @@ directory automatically.
 
 ## Quick start (any app)
 
-1. **Create a repository signing key** (once; the key signs the index, not the
+1. **Create a repository signing key** (once. The key signs the index, not the
    APK; keep it secret, e.g. in CI secrets):
 
    ```sh
@@ -58,7 +58,7 @@ directory automatically.
    adding the repo) and the base64 values for the `FDROID_REPO_KEY` /
    `FDROID_REPO_CERT` secrets.
 
-2. **Write a metadata file** (`app.json`) — start from the skeleton:
+2. **Write a metadata file** (`app.json`) - start from the skeleton:
 
    ```sh
    fdroidrepo init-metadata --apk app.apk > app.json
@@ -83,10 +83,10 @@ directory automatically.
 
    `--address` is the URL the index records and the F-Droid client fetches
    from. It must be the URL the client normalizes to when the user adds the
-   repository — see [Repository URL](#repository-url-the-fdroid-repo-gotcha).
+   repository - see [Repository URL](#repository-url-the-fdroid-repo-gotcha).
 
 4. **Host the directory** at that URL over HTTPS (GitHub Pages via Actions is
-   the recommended way — see [Hosting](#hosting)). With GitHub Pages and
+   the recommended way - see [Hosting](#hosting)). With GitHub Pages and
    `--repo-dir site/fdroid/repo` deployed at the site root, users enter
    `https://<owner>.github.io/<project>` and the client appends `/fdroid/repo`
    itself.
@@ -115,10 +115,10 @@ Therefore:
   `<site-root>` URL. This is the default layout the tool expects
   (`--repo-dir site/fdroid/repo`).
 * The index's `repo.address` should equal the normalized URL (the client
-  compares them; a mismatch makes it treat the entered URL as a mirror).
+  compares them. A mismatch makes it treat the entered URL as a mirror).
 * Every file referenced by the index (`/entry.jar` is not referenced, but
   `/index-v2.json`, `/icons/<name>.png`, `/<apk-name>`) is fetched by appending
-  its path to the repo URL. **APK paths are relative path segments** — you
+  its path to the repo URL. **APK paths are relative path segments** - you
   cannot point the index at absolute URLs such as GitHub release assets. The
   APK has to live under the repository URL (a byte-identical copy of your
   release artifact is fine).
@@ -162,7 +162,7 @@ What it does:
 5. Writes `index-v2.json`, `index-v1.json` and `entry.json` (atomically, via
    temp file + rename), then creates and signs `entry.jar` and `index-v1.jar`
    with `apksigner` (JAR-only v1 signature, SHA-256 digests, algorithms chosen
-   for min/max SDK 23/24 — the same way `fdroidserver` signs indexes).
+   for min/max SDK 23/24 - the same way `fdroidserver` signs indexes).
 6. Re-opens each signed JAR and verifies it contains the exact JSON file and a
    JAR signature (`META-INF/MANIFEST.MF`, `.SF`, `.RSA`/`.EC`), then removes
    the APK files of pruned versions.
@@ -236,7 +236,7 @@ Netlify, S3+CDN, nginx, …) as long as `index-v2.json`, `entry.jar`,
 `index-v1.json`, `index-v1.jar`, `icons/` and the APKs are served from the
 `--address` path. For GitHub Pages from a branch, add an empty `.nojekyll` file
 at the site root so Jekyll does not touch the files, keep the repository files
-in a directory (e.g. `fdroid/repo`) and point Pages at the branch — running
+in a directory (e.g. `fdroid/repo`) and point Pages at the branch - running
 `fdroidrepo add --repo-dir fdroid/repo ...` without `--keep` keeps old versions
 in place across releases.
 
@@ -249,10 +249,10 @@ in place across releases.
   in a self-hosted repository.
 * **Repository signing key** (`setup-key.sh`): signs `entry.jar` and
   `index-v1.jar`. The F-Droid client requires a JAR signature with a single
-  signer certificate and a single-certificate chain; on first add it shows the
+  signer certificate and a single-certificate chain. On first add it shows the
   certificate's SHA-256 fingerprint (trust on first use) and pins it. Publish
   the fingerprint in your README so users can compare. The key does not have to
-  be the same as the APK key, and it should never be committed — keep it in
+  be the same as the APK key, and it should never be committed - keep it in
   CI secrets. Rotating it changes the fingerprint, so users have to re-add the
   repository.
 * The index JARs are zip archives with a single JSON entry, signed by
@@ -291,9 +291,9 @@ client.
   `index-v2.json`; the directory should be managed by `fdroidrepo` (not mixed
   with an `fdroidserver`-generated repo in the same directory).
 * No incremental `diff/` files in index-v2 (the full index is small and is
-  downloaded each update); no `archive` repository; no screenshots/feature
+  downloaded each update). No `archive` repository; no screenshots/feature
   graphics; one locale (`en-US`).
-* ABI is not restricted by the tool — it indexes whatever APK you give it
+* ABI is not restricted by the tool - it indexes whatever APK you give it
   (the `nativecode` field reflects the APK). An APK that only contains
   `arm64-v8a` native libraries is shown as such by the client.
 * Version codes must increase across releases for clients to offer updates

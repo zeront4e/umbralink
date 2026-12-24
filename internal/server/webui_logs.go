@@ -132,7 +132,7 @@ func (s *Server) handleWebUILogs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A non-positive value is not a request for "the whole ring" — it falls
+	// A non-positive value is not a request for "the whole ring" - it falls
 	// back to the documented default so a typo cannot dump the ring.
 	if max <= 0 {
 		max = 200

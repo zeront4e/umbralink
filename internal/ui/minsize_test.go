@@ -14,8 +14,8 @@ import (
 	"github.com/zeront4e/umbralink/internal/client"
 )
 
-// newMinSizeApp builds a fully wired App — identity, stores, Prism theme, one
-// saved server, UI built, window shown — as Run does, so the window
+// newMinSizeApp builds a fully wired App - identity, stores, Prism theme, one
+// saved server, UI built, window shown - as Run does, so the window
 // content's minimum size can be asserted.
 func newMinSizeApp(t *testing.T) *App {
 	t.Helper()

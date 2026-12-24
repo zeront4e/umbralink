@@ -20,9 +20,9 @@ import (
 )
 
 // buildSettingsTab builds the settings tab: the current theme mode (a plain
-// indicator — the toggle is the mode button in the top right) and the data
-// directory — where the identity, server list, service list and preferences
-// are stored — shown in full, with a way to relocate it. The default
+// indicator - the toggle is the mode button in the top right) and the data
+// directory - where the identity, server list, service list and preferences
+// are stored - shown in full, with a way to relocate it. The default
 // location is the untouched BaseDir.
 // Like the other tabs, the header is fixed on top and the body scrolls, and
 // the descriptive labels wrap, so the tab does not pin the window's minimum
@@ -72,7 +72,7 @@ func (a *App) refreshSettingsTab() {
 	a.settingsBody.Objects = nil
 
 	// --- Appearance -----------------------------------------------------
-	// The mode is shown (icon + label) only — the actual toggle is the mode
+	// The mode is shown (icon + label) only - the actual toggle is the mode
 	// button in the top right corner of the window. The indicator is kept
 	// in sync by refreshModeIndicators whenever the mode changes.
 	a.settingsBody.Add(sectionLabel("Appearance"))
@@ -245,7 +245,7 @@ func (a *App) refreshSettingsTab() {
 		}, a.win)
 
 		// Show first, then size. Fyne's Resize/MinSize dereference the dialog
-		// window that only exists once Show has created it — calling Resize
+		// window that only exists once Show has created it - calling Resize
 		// before Show nil-derefs (a hard crash).
 		d.Show()
 		sizeFilePicker(d, a.win)
@@ -277,7 +277,7 @@ func (a *App) refreshSettingsTab() {
 	a.settingsBody.Add(fileRow("Services", filePathOf(a.services, dir, "myservices.json")))
 	a.settingsBody.Add(fileRow("Preferences", filePathOf(a.settings, dir, "settings.json")))
 	a.settingsBody.Add(fileRow("Log", a.logPath(dir)))
-	a.settingsBody.Add(wrappingLabel("Choosing a new directory does NOT move the existing files — they stay where they are, and the new directory simply becomes where umbralink saves from then on."))
+	a.settingsBody.Add(wrappingLabel("Choosing a new directory does NOT move the existing files - they stay where they are, and the new directory simply becomes where umbralink saves from then on."))
 }
 
 // sectionLabel is a bold section header for the settings tab.
@@ -287,7 +287,7 @@ func sectionLabel(text string) *widget.Label {
 
 // fileRow renders one entry of the storage section: the name on top and the
 // full path wrapped beneath it. A path is a single long token (no spaces), so
-// it only reflows line by line once it gets the row's full width — the old
+// it only reflows line by line once it gets the row's full width - the old
 // horizontal "name: path" row gave the wrapping path only its tiny minimum
 // width (a few pixels), which clipped it to "/da" on the phone.
 func fileRow(label, path string) *fyne.Container {
@@ -333,7 +333,7 @@ func (a *App) confirmDataDirChange(dir string) {
 	}
 
 	dialog.NewConfirm("Change settings directory",
-		"Switch the settings directory to the one below?\n\n"+dir+"\n\nThe existing files are NOT moved — they stay in the current directory. The new directory becomes where umbralink saves from then on (any files already there are used).",
+		"Switch the settings directory to the one below?\n\n"+dir+"\n\nThe existing files are NOT moved - they stay in the current directory. The new directory becomes where umbralink saves from then on (any files already there are used).",
 		func(ok bool) {
 			if ok {
 				a.changeDataDir(dir)
@@ -499,7 +499,7 @@ func (a *App) changeDataDir(dir string) {
 	// surface exactly what was picked up: choosing a directory from an
 	// untrusted place (a downloaded folder, a shared mount) must not silently
 	// load a foreign identity or a server list with verification-off entries
-	// — the user sees the contents before they are ever used.
+	// - the user sees the contents before they are ever used.
 	dialogShowInfo(a.win, "Settings directory changed",
 		"Files found in the new directory and now used: "+
 			dataDirSummary(entries, mySvcs, ident.Exists() && filepath.Dir(identPath) == dir))

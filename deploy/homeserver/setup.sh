@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup.sh — interactive installer / updater for the umbralink homeserver.
+# setup.sh - interactive installer / updater for the umbralink homeserver.
 #
 # Brings a Diet-PI / Debian homeserver to the state described in
 # README.md (this directory): umbralink running as
@@ -10,7 +10,7 @@
 # How it works:
 #   * configuration lives in .env next to this script (see .env.template);
 #   * a fresh umbralink binary is built from the repository and transferred
-#     to the homeserver — re-running this script IS the update mechanism
+#     to the homeserver - re-running this script IS the update mechanism
 #     (the binary is only transferred when its sha256 differs);
 #   * every step first checks the live state against the expected state and
 #     asks for confirmation before applying each actual change.
@@ -70,7 +70,7 @@ die()  { printf '%s\n' "${C_RED}✗ error: $*${C_RST}" >&2; exit 1; }
 CHANGED=0
 SKIPPED=0
 
-# plan <description> — announce a planned change; returns 1 if the user
+# plan <description> - announce a planned change; returns 1 if the user
 # skips it (or 0 immediately under --yes).
 plan() {
   info "planned change: $1"
@@ -94,7 +94,7 @@ local_sha256() {
 # --- load .env ----------------------------------------------------------------
 #
 # The .env file is parsed line by line, NOT sourced (executed): a line must
-# be "KEY=VALUE" (uppercase key) — comments and blank lines are skipped,
+# be "KEY=VALUE" (uppercase key) - comments and blank lines are skipped,
 # anything else is warned about and ignored. The file is therefore plain
 # data, so a hand-edited or compromised file cannot run code in this script.
 # Every value that later crosses into a remote (root) shell is validated
@@ -103,7 +103,7 @@ local_sha256() {
 
 if [[ ! -f "$ENV_FILE" ]]; then
   cp "$ENV_TEMPLATE" "$ENV_FILE"
-  ok "created $ENV_FILE from .env.template — edit it any time to change defaults"
+  ok "created $ENV_FILE from .env.template - edit it any time to change defaults"
 fi
 
 load_env() {
@@ -164,7 +164,7 @@ if ! [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9
 fi
 
 # TARGET_USER is interpolated into root commands on the remote box (useradd,
-# sudo -u, chown, systemd units) — validate it like the other values that
+# sudo -u, chown, systemd units) - validate it like the other values that
 # cross into a remote shell: a strict POSIX user name with a length cap.
 if ! [[ "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]{0,30}[a-z0-9_]$ ]]; then
   die "TARGET_USER must be a valid POSIX user name, 2-32 chars (got: $TARGET_USER)"
@@ -202,7 +202,7 @@ if ! [[ "$ACME_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; th
 fi
 
 # LAN_CIDR is interpolated into `ufw allow from <CIDR> ...` commands that run
-# as root on the remote box — validate strict IPv4 CIDR syntax (octet ranges,
+# as root on the remote box - validate strict IPv4 CIDR syntax (octet ranges,
 # prefix 0-32, no host bits) so the value cannot inject command text.
 if ! [[ "$LAN_CIDR" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]]; then
   die "LAN_CIDR must be an IPv4 network address with prefix, a.b.c.d/N (got: $LAN_CIDR)"
@@ -222,7 +222,7 @@ if (( 10#$LAN_PREFIX < 32 )); then
   LAN_ADDR=$(( (10#${LAN_OCTETS[0]} << 24) | (10#${LAN_OCTETS[1]} << 16) | (10#${LAN_OCTETS[2]} << 8) | 10#${LAN_OCTETS[3]} ))
   LAN_HOSTMASK=$(( (1 << (32 - 10#$LAN_PREFIX)) - 1 ))
   if (( (LAN_ADDR & LAN_HOSTMASK) != 0 )); then
-    die "LAN_CIDR has host bits set — use the network address (got: $LAN_CIDR)"
+    die "LAN_CIDR has host bits set - use the network address (got: $LAN_CIDR)"
   fi
 fi
 
@@ -240,7 +240,7 @@ build_binary() {
     [[ -f "$BUILD_BIN" ]] || die "--skip-build: no previous build at $BUILD_BIN"
     ok "reusing previous build: $BUILD_BIN"
   else
-    command -v go >/dev/null 2>&1 || die "go not found on PATH — install Go or re-run with --skip-build"
+    command -v go >/dev/null 2>&1 || die "go not found on PATH - install Go or re-run with --skip-build"
     info "building umbralink for linux/$TARGET_ARCH (headless, -tags nogui) ..."
     VERSION="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' "$REPO_ROOT/internal/version/version.go" | head -n1)"
     VERSION="${VERSION:-0.1.0}"
@@ -261,7 +261,7 @@ SSH_PASS=""
 SUDO_PASS=""
 ASKPASS_TMP=""
 
-# remote_exec <command> — run a command string on the homeserver as SSH_USER.
+# remote_exec <command> - run a command string on the homeserver as SSH_USER.
 # Local stdin is passed through (ssh does this), which remote_sudo relies on.
 remote_exec() {
   # $1 is a command string for the *remote* shell (expands there, not here).
@@ -275,7 +275,7 @@ remote_exec() {
 
 remote_exec_quiet() { remote_exec "$1" >/dev/null 2>&1; }
 
-# remote_sudo <command> — run a command as root. The command is fed to the
+# remote_sudo <command> - run a command as root. The command is fed to the
 # remote bash via stdin (password line first, when sudo needs one), which
 # keeps local quoting completely out of the picture.
 remote_sudo() {
@@ -286,7 +286,7 @@ remote_sudo() {
   fi
 }
 
-# remote_as_user <command> — run a command as the service user ($TARGET_USER).
+# remote_as_user <command> - run a command as the service user ($TARGET_USER).
 # Everything under $UM_HOME is readable only by root or the service user
 # itself (0700 home), so state checks that read those files go through here:
 # it goes through root (so it works with password sudo too), but the command
@@ -300,7 +300,7 @@ UMBRALINK_CMD"
   remote_sudo "$script"
 }
 
-# write_remote_file <path> <local-file> <mode> — base64-transfer a local file
+# write_remote_file <path> <local-file> <mode> - base64-transfer a local file
 # to the homeserver atomically (temp file + mv), owned by the service user.
 write_remote_file() {
   local path=$1 local_file=$2 mode=$3 b64
@@ -364,10 +364,10 @@ EOF
       echo
       if [[ -z "$p" ]]; then
         if remote_exec_quiet 'sudo -n true'; then SUDO_PASS=""; ok "sudo is passwordless"; break
-        else warn "sudo still requires a password — try again"; fi
+        else warn "sudo still requires a password - try again"; fi
       else
         if remote_sudo 'true' >/dev/null 2>&1; then SUDO_PASS="$p"; ok "sudo access confirmed"; break
-        else warn "sudo password rejected — try again"; fi
+        else warn "sudo password rejected - try again"; fi
       fi
     done
   fi
@@ -387,7 +387,7 @@ step() { # $1 = number, $2 = title, $3 = function name
   "$3"
 }
 
-# 1 — base system packages
+# 1 - base system packages
 step_packages() {
   local missing=() p
   for p in dbus-daemon dbus libpam-systemd ufw; do
@@ -400,7 +400,7 @@ step_packages() {
   done_change "installed: ${missing[*]}"
 }
 
-# 2 — system D-Bus (loginctl needs it)
+# 2 - system D-Bus (loginctl needs it)
 step_dbus() {
   if remote_exec_quiet '[ -S /run/dbus/system_bus_socket ]'; then
     ok "system D-Bus socket is present"
@@ -411,7 +411,7 @@ step_dbus() {
   done_change "system D-Bus started"
 }
 
-# 3 — systemd-logind (DietPi masks it on headless images)
+# 3 - systemd-logind (DietPi masks it on headless images)
 step_logind() {
   local state
   state="$(remote_exec 'systemctl is-active systemd-logind.service 2>/dev/null' || true)"
@@ -422,12 +422,12 @@ step_logind() {
   done_change "systemd-logind unmasked and started"
 }
 
-# 4 — service user
+# 4 - service user
 step_user() {
   if remote_exec_quiet "id -u $TARGET_USER >/dev/null 2>&1"; then
     ok "user $TARGET_USER exists"
   else
-    # Later steps all depend on this user existing — a skip is a hard stop.
+    # Later steps all depend on this user existing - a skip is a hard stop.
     plan "create user $TARGET_USER (nologin shell, with home directory)" \
       || die "cannot continue: user $TARGET_USER does not exist and creating it was skipped"
     remote_sudo "useradd --create-home --shell /usr/sbin/nologin $TARGET_USER" || die "useradd failed"
@@ -445,7 +445,7 @@ step_user() {
   UNIT_FILE="$UM_HOME/.config/systemd/user/umbralink.service"
 }
 
-# 5 — lingering + user manager
+# 5 - lingering + user manager
 step_usermanager() {
   local v
   v="$(remote_exec "loginctl show-user $TARGET_USER -p Linger 2>/dev/null" || true)"
@@ -472,7 +472,7 @@ step_usermanager() {
   fi
 }
 
-# 6 — binary transfer / update
+# 6 - binary transfer / update
 step_binary() {
   # NB: everything under $UM_HOME is read as the service user
   # (remote_as_user): the SSH user has no read access to that home (0700).
@@ -513,7 +513,7 @@ step_binary() {
   done_change "installed umbralink $VERSION at $BIN_REMOTE"
 }
 
-# extract_top_block <key> — awk: print the top-level YAML block for <key>
+# extract_top_block <key> - awk: print the top-level YAML block for <key>
 # (from the "key:" line until the next non-indented, non-comment line).
 extract_top_block() {
   awk -v k="$1" '
@@ -523,7 +523,7 @@ extract_top_block() {
   '
 }
 
-# render_config — write the desired configuration.yml to $WORK/config.yml
+# render_config - write the desired configuration.yml to $WORK/config.yml
 # (join path + any existing clients:/services: sections are preserved).
 PRESERVED_CLIENTS=""
 PRESERVED_SERVICES=""
@@ -556,7 +556,7 @@ render_config() { # $1 = join token
   } > "$WORK/config.yml"
 }
 
-# 7 — configuration.yml
+# 7 - configuration.yml
 step_config() {
   local existing="" token="" out
   if remote_as_user "[ -f '$CFG' ]" >/dev/null 2>&1; then
@@ -589,7 +589,7 @@ step_config() {
       # 'server init', which would refuse to touch the existing file.
       token="$(head -c 1024 /dev/urandom | tr -dc 'abcdefghjkmnpqrstvwxz23456789' | head -c 16)"
       [[ -n "$token" ]] || die "could not generate a join token"
-      warn "existing configuration has no join-path — a new join token will be added: $token"
+      warn "existing configuration has no join-path - a new join token will be added: $token"
     fi
   fi
 
@@ -625,12 +625,12 @@ save_webui_password() {
   chmod 700 "$SECRETS_DIR"
   printf '%s %s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$DOMAIN" "$pw" >> "$SECRETS_DIR/webui-password.txt"
   chmod 600 "$SECRETS_DIR/webui-password.txt"
-  printf '%s\n' "${C_BOLD}Web UI password (shown once — store it safely):${C_RST}"
+  printf '%s\n' "${C_BOLD}Web UI password (shown once - store it safely):${C_RST}"
   printf '%s\n' "  $pw"
   ok "also saved to ${SECRETS_DIR}/webui-password.txt"
 }
 
-# 8 — web UI secret
+# 8 - web UI secret
 step_webui_secret() {
   local out="" pw=""
   local secret_file="$STATE_DIR/server-webui-secret.txt"
@@ -663,7 +663,7 @@ step_webui_secret() {
   done_change "web UI secret in place"
 }
 
-# 9 — systemd user unit
+# 9 - systemd user unit
 render_unit() {
   cat > "$WORK/umbralink.service" <<'EOF'
 [Unit]
@@ -754,7 +754,7 @@ step_unit() {
   fi
 }
 
-# 10 — ACME port < 1024 without root (sysctl)
+# 10 - ACME port < 1024 without root (sysctl)
 #
 # The unit's CAP_NET_BIND_SERVICE is the first choice, but it is not usable
 # on every box (see the unit's NOTE; systemd user managers only grant what
@@ -784,7 +784,7 @@ step_acme_port() {
   done_change "net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} set and persisted in $sysctl_file"
 }
 
-# 11 — ufw
+# 11 - ufw
 step_ufw() {
   local added in_pol out_pol active
   ensure_coexisting_nf_rules
@@ -817,7 +817,7 @@ step_ufw() {
   [[ "$active" == *active* ]] || warn "ufw is not active yet"
   if [[ ${#missing_rules[@]} -gt 0 ]]; then warn "missing rules: ${missing_rules[*]}"; fi
 
-  warn "NOTE: enabling ufw denies everything not explicitly allowed — if LAN_CIDR (${LAN_CIDR}) does not cover your current SSH connection you will be locked out."
+  warn "NOTE: enabling ufw denies everything not explicitly allowed - if LAN_CIDR (${LAN_CIDR}) does not cover your current SSH connection you will be locked out."
   plan "configure ufw: deny incoming / allow outgoing; allow 80/tcp, ${HTTP3_PORT}/udp, ${HTTP3_PORT}/tcp; SSH only from ${LAN_CIDR}; enable the firewall" || return
   remote_sudo "ufw default deny incoming && ufw default allow outgoing && ufw allow 80/tcp && ufw allow ${HTTP3_PORT}/udp && ufw allow ${HTTP3_PORT}/tcp && ufw allow from ${LAN_CIDR} to any port 22 proto tcp && ufw --force enable" \
     || die "ufw configuration failed"
@@ -892,7 +892,7 @@ ensure_coexisting_nf_rules() {
   return 0
 }
 
-# 12 — verification + summary
+# 12 - verification + summary
 step_verify() {
   if [[ $NO_VERIFY == 1 ]]; then info "verification skipped (--no-verify)"; return; fi
 
@@ -903,15 +903,15 @@ step_verify() {
   local status_out
   status_out="$(remote_sudo "sudo -u $TARGET_USER XDG_RUNTIME_DIR=/run/user/$UM_UID systemctl --user status umbralink.service --no-pager -l --lines=10 2>&1" || true)"
   info "umbralink service status:"
-  printf '%s\n' "${status_out:-    (no output — service not installed/running yet?)}" | sed 's/^/    /'
+  printf '%s\n' "${status_out:-    (no output - service not installed/running yet?)}" | sed 's/^/    /'
 
   local udp tcp
   udp="$(remote_exec "ss -ulpn 2>/dev/null | grep -E '[:.]${HTTP3_PORT}\\b' | head -n2" || true)"
   tcp="$(remote_exec "ss -tlnp 2>/dev/null | grep -E '[:.]7243\\b' | head -n2" || true)"
   if [[ -n "$udp" ]]; then ok "QUIC endpoint bound on ${HTTP3_PORT}/udp"
-  else warn "nothing listening on ${HTTP3_PORT}/udp — the endpoint comes up only after the Let's Encrypt certificate is issued"; fi
+  else warn "nothing listening on ${HTTP3_PORT}/udp - the endpoint comes up only after the Let's Encrypt certificate is issued"; fi
   if [[ -n "$tcp" ]]; then ok "web UI bound on 7243 (tcp)"
-  else warn "nothing listening on 7243/tcp — is the service running? (web UI comes up before the certificate)"; fi
+  else warn "nothing listening on 7243/tcp - is the service running? (web UI comes up before the certificate)"; fi
 
   logtail="$(remote_as_user "tail -n 40 '$STATE_DIR/umbralink.log' 2>/dev/null | grep -Ei 'let.s encrypt|acme|certificate' | tail -n 4" || true)"
   if [[ -n "$logtail" ]]; then
@@ -956,4 +956,4 @@ step 11 "ufw firewall"            step_ufw
 step 12 "verify + summary"        step_verify
 
 printf '\n'
-ok "done — ${CHANGED} change(s) applied, ${SKIPPED} skipped"
+ok "done - ${CHANGED} change(s) applied, ${SKIPPED} skipped"

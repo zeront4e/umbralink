@@ -17,7 +17,7 @@ supposed to see them.
 * Every subsequent TCP stream and UDP datagram between the two clients is
   sealed with **ChaCha20‑Poly1305** under a symmetric key derived from that
   handshake. There is **no per-connection asymmetric crypto** and **no
-  plaintext fallback** — if a pairing cannot be established, the tunnel fails
+  plaintext fallback** - if a pairing cannot be established, the tunnel fails
   closed.
 
 ## Trust model

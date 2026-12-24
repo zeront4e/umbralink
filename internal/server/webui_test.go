@@ -832,8 +832,8 @@ func auditWebUIHeaders(t *testing.T, s *Server, method, path, user, pass string)
 	return resp.Header
 }
 
-// TestAuditWebUISecurityHeaders checks that every web UI response — the
-// page, the API, the unauthenticated logo, and the error paths — carries the
+// TestAuditWebUISecurityHeaders checks that every web UI response - the
+// page, the API, the unauthenticated logo, and the error paths - carries the
 // framing, CSP, sniffing, and referrer headers, and that the page and API
 // (the responses that carry admin state) are marked non-cacheable.
 func TestAuditWebUISecurityHeaders(t *testing.T) {
@@ -868,7 +868,7 @@ func TestAuditWebUISecurityHeaders(t *testing.T) {
 		}
 
 		// The page's scripts and styles are same-origin assets, so the
-		// policy must not need the 'unsafe-inline' exemption — reintroducing
+		// policy must not need the 'unsafe-inline' exemption - reintroducing
 		// an inline <script> or <style> block would force it, and that
 		// exemption also disarms the policy against injected content.
 		if got := h.Get("Content-Security-Policy"); strings.Contains(got, "unsafe-inline") {

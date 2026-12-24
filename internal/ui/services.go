@@ -52,7 +52,7 @@ func (a *App) buildServicesTab() {
 
 // rebuildServicesContent renders the per-member service view: one compact
 // section per other member of the network (the server first, then the
-// remaining clients). This client's own peer is omitted — its services are
+// remaining clients). This client's own peer is omitted - its services are
 // managed in the "My services" tab. UI thread.
 func (a *App) rebuildServicesContent(self string, top protocol.Topology, svcStatus map[string]bool) {
 	body := a.servicesBody
@@ -157,7 +157,7 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 		// left-aligned (a VBox would center it in the wide row). The button
 		// is only built for a loopback peer address: the address comes from
 		// the topology the server sends, and pointing the OS browser at an
-		// arbitrary (non-loopback) host would open attacker-chosen URLs —
+		// arbitrary (non-loopback) host would open attacker-chosen URLs -
 		// a row whose address fails the check renders its text without a
 		// button.
 		if url, ok := peerServiceURL(peer, svc, self); ok {
@@ -238,7 +238,7 @@ func loopbackURLHost(host string) bool {
 
 // peerServiceURL builds the browser URL of an HTTP service as seen from this
 // client: the service's browser port on the peer's local loopback IP. Own
-// services are an exception — this client binds no listener at its own peer
+// services are an exception - this client binds no listener at its own peer
 // IP, so they are reached on 127.0.0.1. ok is false when the peer's address
 // is not a loopback IP; the caller then omits the browser button entirely
 // (the service row still shows its address text).

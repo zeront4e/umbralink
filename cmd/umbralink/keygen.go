@@ -47,8 +47,8 @@ func runKeygen(args []string) {
 
 	// The identity file is the only copy of the client's private key: a
 	// silent overwrite would destroy the old keypair (and its key becomes
-	// invalid on the server), so an existing file must be confirmed — and is
-	// backed up — before it is replaced. This runs before the passphrase
+	// invalid on the server), so an existing file must be confirmed - and is
+	// backed up - before it is replaced. This runs before the passphrase
 	// prompt, so a refused overwrite is reported without asking for anything
 	// else.
 	if store.Exists() {

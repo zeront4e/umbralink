@@ -21,8 +21,8 @@ import (
 // the user cancelled.
 func (a *App) promptIdentity(done func(id *client.Identity, err error)) {
 	// Reuse the identity that was already unlocked in this process (it is
-	// cached for automatic reconnection): after the first unlock, connecting —
-	// manually or automatically, before or after an idle stop — needs no
+	// cached for automatic reconnection): after the first unlock, connecting -
+	// manually or automatically, before or after an idle stop - needs no
 	// passphrase prompt. The keypair is memory-only and still disappears with
 	// the process.
 	a.mu.Lock()

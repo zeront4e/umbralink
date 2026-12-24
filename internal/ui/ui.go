@@ -572,7 +572,7 @@ func (a *App) buildUI() {
 	versionLabel := widget.NewLabel("Version: " + version.Version)
 
 	// The mode toggle lives in the top right corner (the theme variant is
-	// owned by the Prism theme — Fyne 2.8 exposes no setter). The icon
+	// owned by the Prism theme - Fyne 2.8 exposes no setter). The icon
 	// mirrors the current mode (moon = dark, sun = light).
 	a.btnMode = widget.NewButtonWithIcon(a.modeLabel(), a.modeIcon(), a.toggleMode)
 	a.btnMode.Importance = widget.LowImportance
@@ -758,7 +758,7 @@ func (a *App) saveSettings() {
 }
 
 // logFanout is the process-wide log destination. It forwards every line to the
-// current logbook sink, which can be swapped when the data directory moves —
+// current logbook sink, which can be swapped when the data directory moves -
 // sessions created earlier hold the same *log.Logger and follow the swap.
 type logFanout struct {
 	mu sync.Mutex
@@ -795,8 +795,8 @@ func (w logLineWriter) Write(p []byte) (int, error) {
 
 // repointLogbook switches the log history to dir (used when the user changes
 // the data directory). The old history stays on disk where it was; the new
-// directory's history is loaded, and every logger — including sessions that
-// are already running — writes there from now on. UI thread.
+// directory's history is loaded, and every logger - including sessions that
+// are already running - writes there from now on. UI thread.
 func (a *App) repointLogbook(dir string) {
 	old := a.logbook
 
@@ -833,8 +833,8 @@ func (a *App) modeIcon() fyne.Resource {
 
 // resizeReporter wraps the window's root content and reports its size to a
 // callback whenever it is (re)sized. As the root content it is resized to the
-// window size, which is how the app tracks resizes — Fyne's Canvas exposes no
-// resize callback — so it can switch the compact (phone) layout on a narrow
+// window size, which is how the app tracks resizes - Fyne's Canvas exposes no
+// resize callback - so it can switch the compact (phone) layout on a narrow
 // screen.
 //
 // It must be a real fyne.Widget (embedding widget.BaseWidget with a
@@ -913,7 +913,7 @@ func (a *App) applyCompact() {
 		for _, item := range a.tabItems {
 			// A zero-width space, not "": Fyne's mobile tab button puts the
 			// icon ABOVE the label and reports a MinSize height of
-			// iconSize - innerPadding when the label is EMPTY — shorter than
+			// iconSize - innerPadding when the label is EMPTY - shorter than
 			// the icon itself, so the icon spills past the tab bar and
 			// overlaps the divider line below it. A non-empty label makes the
 			// button reserve the full icon + label height; a zero-width space
@@ -1005,7 +1005,7 @@ func (a *App) updateStatusBar() {
 
 	rtt := ""
 
-	// Hidden when the rounded value is 0 (sub-25ms) — "rtt 0s" reads as a
+	// Hidden when the rounded value is 0 (sub-25ms) - "rtt 0s" reads as a
 	// bug.
 	if connected {
 		if r := st.RTT.Round(50 * time.Millisecond); r > 0 {
@@ -1329,10 +1329,10 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 func (a *App) reportConnectFailure(err error, quiet bool) {
 	if errors.Is(err, client.ErrAwaitingApproval) {
 		// The user must act (tell the admin the key ID), so the full message
-		// goes into a modal with a copyable key ID — the status bar is one
+		// goes into a modal with a copyable key ID - the status bar is one
 		// truncated line and would cut the key ID off.
 		keyID, _ := client.AwaitingKeyID(err)
-		a.setBars("Join request recorded — see the dialog")
+		a.setBars("Join request recorded - see the dialog")
 		fyne.Do(func() {
 			showJoinRequestModal(a.win, keyID, func() {
 				a.setBars("Key ID copied to the clipboard")
@@ -1350,7 +1350,7 @@ func (a *App) reportConnectFailure(err error, quiet bool) {
 
 	// The full error (often a long TLS detail string) is only readable in a
 	// modal; the status bar keeps the short summary.
-	a.setBars("Connection failed — see the dialog")
+	a.setBars("Connection failed - see the dialog")
 	fyne.Do(func() {
 		showErrorModal(a.win, "Connection failed", err.Error(), nil)
 	})

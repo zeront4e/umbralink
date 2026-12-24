@@ -12,7 +12,7 @@ import (
 //
 // It must be called AFTER the dialog has been shown. Fyne's FileDialog.Resize
 // and MinSize both dereference the dialog's window (f.dialog.win), which does
-// not exist until Show has created it — calling either before Show nil-derefs
+// not exist until Show has created it - calling either before Show nil-derefs
 // (a hard crash). On desktop Show creates the window synchronously, so a
 // resize after Show is safe.
 func sizeFilePicker(d *dialog.FileDialog, win fyne.Window) {

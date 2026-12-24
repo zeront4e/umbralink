@@ -15,7 +15,7 @@
 #   repo-key.b64    base64 of repo-key.pk8    (ready for `gh secret set`)
 #   repo-cert.b64   base64 of repo-cert.pem   (ready for `gh secret set`)
 #
-# It prints the certificate's SHA-256 fingerprint — that is the value the
+# It prints the certificate's SHA-256 fingerprint - that is the value the
 # F-Droid client shows when a user adds the repository; put it in your README
 # so users can compare it.
 #

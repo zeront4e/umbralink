@@ -44,7 +44,7 @@ at `<repo-url>/<path-without-leading-slash>`.
 
 Fetch order:
 
-1. `entry.jar` — a JAR (zip) signed by the repository key containing
+1. `entry.jar` - a JAR (zip) signed by the repository key containing
    `entry.json`. Client verifies the JAR signature, requires exactly one code
    signer with exactly one certificate in its chain, certificate DER ≥ 256
    bytes, and rejects `MD5-Digest` / `SHA1-Digest` manifest attributes.
@@ -57,13 +57,13 @@ Fetch order:
      "diffs": {}
    }
    ```
-   `diffs` maps an older timestamp → diff file; omit/empty to always send the
+   `diffs` maps an older timestamp → diff file. Omit/empty to always send the
    full index.
-3. `/index-v2.json` — downloaded (or streamed), the client checks its SHA-256
+3. `/index-v2.json` - downloaded (or streamed), the client checks its SHA-256
    against `entry.index.sha256` and deserializes it. Top-level `repo` and
    `packages` are both required (streaming parser accepts either order). If
    `entry.timestamp <= repo.timestamp` (previously stored) the update is
-   skipped — the timestamp must strictly increase on every publish.
+   skipped - the timestamp must strictly increase on every publish.
 4. APK: downloaded from `/` + `file.name` (per version), verified against
    `file.sha256` + `file.size` and the APK's signing certificate against
    `manifest.signer.sha256`.
@@ -120,10 +120,10 @@ unknown fields are ignored, missing optional fields take defaults):
 ```
 
 - `versions` is keyed by the APK's SHA-256 (not versionCode). Keeping older
-  entries lets users install an older version; the newest `versionCode` is the
+  entries lets users install an older version. The newest `versionCode` is the
   suggested one.
 - `manifest.signer.sha256` is the SHA-256 of the DER-encoded signing
-  certificate — what `apksigner verify --print-certs` prints as
+  certificate - what `apksigner verify --print-certs` prints as
   `Signer #1 certificate SHA-256 digest:` and what
   `openssl x509 -outform DER | sha256sum` gives for the cert file.
 - `preferredSigner` (optional) pins the expected app signer for updates.
@@ -207,7 +207,7 @@ apksigner sign --min-sdk-version 23 --max-sdk-version 24 \
 ```
 
 or, with raw key material, `--key <PKCS#8 DER> --cert <PEM/DER>`. The JAR is
-a zip containing the JSON file at its root (no directory); after signing it has
+a zip containing the JSON file at its root (no directory). After signing it has
 `META-INF/MANIFEST.MF`, `META-INF/<name>.SF`, `META-INF/<name>.RSA` (or `.EC`)
 and per-entry `SHA-256-Digest` attributes.
 

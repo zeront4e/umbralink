@@ -1,9 +1,9 @@
 name: Release
 
 # Runs whenever a version tag is pushed (created by the "Create release tag"
-# workflow, or any tag of the form N.N.N / vN.N.N). Builds every artifact —
+# workflow, or any tag of the form N.N.N / vN.N.N). Builds every artifact -
 # Linux amd64 (GUI + AppImage) and arm64 (headless) binaries, the Android
-# APK (version-suffixed), and the Docker image (published to ghcr.io) — then
+# APK (version-suffixed), and the Docker image (published to ghcr.io) - then
 # opens a GitHub release with all the commits since the previous release.
 # Stable releases also publish the APK to the custom F-Droid repository
 # (GitHub Pages: tools/fdroidrepo generates and signs the index; see README).
@@ -15,7 +15,7 @@ on:
       - 'v[0-9]*'
   # Manual trigger: (re)run the full release for a specific tag. This is also
   # how you recover a tag that was pushed before this workflow existed or
-  # while it was invalid — GitHub only reads the workflow at the tagged commit,
+  # while it was invalid - GitHub only reads the workflow at the tagged commit,
   # so a later fix on main does not re-trigger an already-pushed tag.
   workflow_dispatch:
     inputs:
@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 env:
-  # Package name used on ghcr.io — every artifact is named after the product.
+  # Package name used on ghcr.io - every artifact is named after the product.
   IMAGE_NAME: umbralink
 
 jobs:
@@ -360,7 +360,7 @@ jobs:
       # New ghcr packages can default to private; make this one public so the
       # image is pullable without authentication. Done directly via the GitHub
       # REST API (the actions/set-gh-package-visibility action no longer
-      # exists). Best-effort: never blocks the release — the image is already
+      # exists). Best-effort: never blocks the release - the image is already
       # pushed, and on failure it prints where to set it by hand.
       - name: Set package visibility to public
         continue-on-error: true
@@ -393,7 +393,7 @@ jobs:
       # so it can be verified by anyone with `cosign verify`. The image's
       # registry credentials are the ones the docker login step stored. The
       # cosign binary is pinned to a release and verified by SHA-256 before
-      # use — it is downloaded and executed on the runner, so an unverified
+      # use - it is downloaded and executed on the runner, so an unverified
       # one would be a code-execution path. Verification failing means the
       # signature is missing or untrusted: that is a release blocker.
       - name: Sign Docker image
@@ -467,7 +467,7 @@ jobs:
       # identity, Rekor transparency log): the runner's built-in token
       # provides the identity, and anyone can later verify an artifact with
       # `cosign verify-blob --bundle <file>.sig <file>`. The cosign binary is
-      # pinned to a release and verified by SHA-256 before use — it is
+      # pinned to a release and verified by SHA-256 before use - it is
       # downloaded and executed on the runner, so an unverified one would be
       # a code-execution path. The .sig bundles are published next to the
       # artifacts below.

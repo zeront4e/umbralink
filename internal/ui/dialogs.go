@@ -32,7 +32,7 @@ const (
 
 // dialogWidth returns the width a modal opened on win should use. Fyne sizes
 // a dialog at its content's minimum, which for a form means "widest label +
-// width of the typed text" — far too narrow for a real window. The width
+// width of the typed text" - far too narrow for a real window. The width
 // therefore scales with the window, clamped so it stays readable on tiny
 // screens and does not become absurd on very wide ones. On a narrow screen
 // (a phone in portrait) the result is additionally capped to the canvas width
@@ -62,7 +62,7 @@ func dialogWidth(win fyne.Window) float32 {
 // a vertical scroll (its height capped by the canvas, like the form dialogs)
 // with a Copy button for the clipboard. The text is also Selectable, so on a
 // phone it can be long-pressed to select and copy directly. onCopy (may be
-// nil) runs after a successful copy — the dialog is already closing. UI
+// nil) runs after a successful copy - the dialog is already closing. UI
 // thread.
 func showErrorModal(win fyne.Window, title, msg string, onCopy func()) {
 	label := widget.NewLabel(msg)
@@ -96,8 +96,8 @@ func showErrorModal(win fyne.Window, title, msg string, onCopy func()) {
 // showJoinRequestModal tells the user that their (not yet registered) key was
 // recorded as a join request instead of being connected: the admin must
 // approve it. The key ID is the one thing the user has to communicate, so it
-// is shown in its own bold monospace line — Selectable (long-press copy on a
-// phone) — and the confirm button copies it to the clipboard. Like the other
+// is shown in its own bold monospace line - Selectable (long-press copy on a
+// phone) - and the confirm button copies it to the clipboard. Like the other
 // modals it is sized to the canvas (word-wrapped content in a capped scroll).
 // The status bar is one truncated line, so this modal is the place the user
 // acts from, not a clipped fragment. onCopy (may be nil) runs after a
@@ -285,11 +285,11 @@ func (r *maxWidthContentRenderer) Destroy() {
 
 // fitDialogToCanvas resizes d to fit win: the width follows dialogWidth and
 // the height follows the content's natural height plus the dialog's own
-// chrome (title, buttons, padding) — capped at the canvas height minus the
+// chrome (title, buttons, padding) - capped at the canvas height minus the
 // top/bottom margin so the modal always floats inside the window. The
 // content must be a vertical scroll wrapping the natural content (of height
 // naturalHeight): when the cap kicks in the content scrolls inside the modal
-// instead of growing the popup past the canvas — where Fyne would center the
+// instead of growing the popup past the canvas - where Fyne would center the
 // oversized popup, clip its top and bottom, and float the buttons over the
 // cut-off fields.
 func fitDialogToCanvas(win fyne.Window, d dialog.Dialog,
@@ -324,9 +324,9 @@ func fitDialogToCanvas(win fyne.Window, d dialog.Dialog,
 // FormItem.Required / HintText). The confirm button is disabled while any
 // field is invalid and is tracked live, so it follows the input in real time
 // (even while a field is focused, which Fyne's own tracking suppresses). Each
-// offending input shows its own error once the user has edited it — the hint
+// offending input shows its own error once the user has edited it - the hint
 // becomes red error text after the first blur and the field draws a red
-// border and error icon while no longer focused — while untouched fields stay
+// border and error icon while no longer focused - while untouched fields stay
 // clean (a fresh form does not open with a wall of red). The callback is only
 // invoked with confirmed=true after the whole form re-validates cleanly, so it
 // can trust the entries. UI thread.
@@ -343,9 +343,9 @@ func showFormDialog(win fyne.Window, title, confirm, dismiss string,
 	scroll := container.NewVScroll(form)
 
 	// Cap the modal's minimum width to the dialog's own content width. The
-	// form's minimum width is pinned by its widest single-line element — a
+	// form's minimum width is pinned by its widest single-line element - a
 	// hint is a canvas.Text that never reflows, and a label or check-box
-	// label is one unbreakable line — so without the cap a long hint or a
+	// label is one unbreakable line - so without the cap a long hint or a
 	// long check-box would report a minimum wider than the window, Fyne
 	// would grow the popup to it and center it, clipping both edges on a
 	// phone. (The app's own hints and labels are kept short enough to fit
@@ -374,7 +374,7 @@ func showFormDialog(win fyne.Window, title, confirm, dismiss string,
 	// current field values. Fyne's own tracking (checkValidation) only runs
 	// when an entry *reports* a validation change, and an entry suppresses
 	// that report while it is focused or while it is still untouched-and-
-	// empty — so the button would otherwise start enabled and go stale while
+	// empty - so the button would otherwise start enabled and go stale while
 	// the user is editing. Recomputing from the actual values keeps it live
 	// and correct, and mirrors exactly what the per-field validators show.
 	sync := func() {

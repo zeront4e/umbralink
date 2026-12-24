@@ -62,7 +62,7 @@ func runWebuiSecret(args []string) error {
 		return fmt.Errorf("error: write %s: %w", *file, err)
 	}
 
-	fmt.Printf("Web UI password (shown once — store it safely):\n\n  %s\n\n", secret)
+	fmt.Printf("Web UI password (shown once - store it safely):\n\n  %s\n\n", secret)
 	fmt.Printf("SHA-256 hash written to %s (0600)\n", *file)
 	fmt.Println("Use this password for web UI basic auth (any username).")
 

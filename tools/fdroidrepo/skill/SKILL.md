@@ -7,7 +7,7 @@ description: "Publish an Android APK to a self-hosted, custom F-Droid repository
 
 Use the tool `github.com/zeront4e/fdroidrepo` (source: `tools/fdroidrepo/` in
 the umbralink repo, or next to this skill's parent directory when this skill
-is used from inside that repo). Everything in this skill is project-agnostic —
+is used from inside that repo). Everything in this skill is project-agnostic -
 substitute the target project's package name, URLs and paths.
 
 ## 1. Get the tool
@@ -55,7 +55,7 @@ The tool needs the Android SDK build-tools (`aapt2` + `apksigner`, or
 ## 3. Repository signing key (once)
 
 The index JARs (`entry.jar`, `index-v1.jar`) must be signed by a dedicated
-repository key; the F-Droid client shows its certificate SHA-256 fingerprint
+repository key. The F-Droid client shows its certificate SHA-256 fingerprint
 when a user adds the repo and pins it afterwards. Never commit the private key.
 
 ```sh
@@ -131,7 +131,7 @@ A ready-to-adapt snippet is in `assets/release-workflow.yml`.
 Add a short section under the Android/install area (template:
 `assets/install-readme-snippet.md`):
 
-1. Install F-Droid (<https://f-droid.org>) — Droid-ify and Neo Store accept
+1. Install F-Droid (<https://f-droid.org>) - Droid-ify and Neo Store accept
    the same repository URL.
 2. Settings → Repositories → `+` → add the short URL
    `https://<owner>.github.io/<project>`.
@@ -155,7 +155,7 @@ where the fingerprint comes from) in the project's releasing/maintainer docs.
   `/fdroid/repo`), and that `entry.timestamp` increases on every publish.
 - After the first release, fetch
   `https://<owner>.github.io/<project>/fdroid/repo/entry.jar` (200) and add the
-  short URL in the F-Droid client; the fingerprint must match the README.
+  short URL in the F-Droid client. The fingerprint must match the README.
 
 ## Pitfalls
 
@@ -163,9 +163,9 @@ where the fingerprint comes from) in the project's releasing/maintainer docs.
   chain and SHA-256 digests (the tool handles this via `apksigner` v1-only
   signing; do not replace it with a stock `jar cf` + arbitrary signing setup).
 - The APK signer must stay the same across updates (Android and the client
-  enforce it). A debug-signed APK is accepted by the client; the index records
+  enforce it). A debug-signed APK is accepted by the client. The index records
   the actual signer.
-- `versionCode` must increase per release; the index timestamp must increase
+- `versionCode` must increase per release. The index timestamp must increase
   (the tool bumps it automatically when it sees the previous index).
 - The F-Droid client needs HTTPS (or localhost) for repositories.
 - More background on the formats and client verification rules:

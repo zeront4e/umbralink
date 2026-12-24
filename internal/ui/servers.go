@@ -54,7 +54,7 @@ func (a *App) buildServersTab() {
 			// The list re-creates this template (and measures it for its
 			// minimum width) on every refresh, so it must match the current
 			// layout: icon-only action buttons and the tighter card inset in
-			// the compact (phone) layout — otherwise the full text would
+			// the compact (phone) layout - otherwise the full text would
 			// keep the window's minimum width wide even on a phone screen.
 			r := newServerRow(a.rowCardInset(), a.rowActionsPad())
 
@@ -230,7 +230,7 @@ func newServerRow(inset, actionsPad float32) *serverRow {
 
 	// The card is a stack of three lines: a header (icon on the left, the
 	// action buttons on the right), the name, and the host:port line. The
-	// name and the address each span the card's full width — neither sits in
+	// name and the address each span the card's full width - neither sits in
 	// the column between the icon and the buttons. A name or an address is
 	// one or more unbroken tokens, so squeezing them into that narrow column
 	// broke them mid-word every few characters on a phone; full width keeps a
@@ -246,7 +246,7 @@ func newServerRow(inset, actionsPad float32) *serverRow {
 	// contents fixed insets for the padding inside the card (see
 	// rowCardInset): the card inset on the left/right AND the same inset on
 	// the top/bottom. Without the vertical insets the content stack spans
-	// the whole surface — the header line (icon, name, buttons) starts
+	// the whole surface - the header line (icon, name, buttons) starts
 	// flush with the surface's top edge, so the action buttons hug the top
 	// of the card.
 	body := container.NewBorder(spacerRect(1, inset), spacerRect(1, inset),
@@ -418,7 +418,7 @@ func (a *App) applyServerRow(r *serverRow, e client.ServerEntry, id int, connect
 
 	// The button texts and insets above change the row's children's minimum
 	// sizes, but a widget.List keeps an already-shown row at its current size
-	// and Fyne only re-runs a layout when a widget's SIZE changes — so without
+	// and Fyne only re-runs a layout when a widget's SIZE changes - so without
 	// this the border/box layouts inside the card keep their stale geometry
 	// after a wide→compact switch (or a state change): the action box keeps
 	// its old wide width and the name's width (size − left − right) goes
@@ -518,7 +518,7 @@ const (
 // (the Manual / From URL buttons plus the dialog's own Cancel), and the
 // chosen mode opens the matching form as the second modal (showServerForm).
 // Editing skips the picker and opens the manual form directly (titled "Edit
-// server") — the entry already has host, port, and path to edit in place.
+// server") - the entry already has host, port, and path to edit in place.
 // The mode is asked up front instead of being switched inside the form: a
 // mode switch in the dialog header misbehaved on phone screens (the extra
 // header row pushed the form's rows out of view and the popup overshot the
@@ -611,7 +611,7 @@ func (a *App) showServerForm(entry *client.ServerEntry, mode string) *dialog.Con
 	iconRow := container.NewHBox(iconBtn, iconLabel)
 
 	// extract pulls the host, port, and path out of the mode's own fields
-	// (false when the URL does not parse — defensive, the field validated
+	// (false when the URL does not parse - defensive, the field validated
 	// before the tap).
 	var host, path string
 
@@ -898,7 +898,7 @@ func (a *App) showQRImportDialog() {
 				// Run the capture on a plain goroutine, NOT fyne.Do: the wait
 				// can last up to 120 s, and Fyne's driver goroutine (where
 				// fyne.Do runs) is also the one that renders and dispatches
-				// input on Android — blocking it freezes the UI and leaves a
+				// input on Android - blocking it freezes the UI and leaves a
 				// blank white/black screen the moment the camera app goes
 				// away. The JNI bridge is safe from any goroutine (see
 				// internal/keepalive).
@@ -914,7 +914,7 @@ func (a *App) showQRImportDialog() {
 						// The launch failure carries a long (capped) detail
 						// string; the status bar is one truncated line, so
 						// the full error goes into a copyable error modal.
-						a.setBars("Camera capture failed — details in the dialog")
+						a.setBars("Camera capture failed - details in the dialog")
 						showErrorModal(a.win, "Camera", err.Error(), func() {
 							a.setBars("Error copied to the clipboard")
 						})
@@ -1000,8 +1000,8 @@ func (a *App) importQRPayload(text string) {
 
 // validateQRServer applies the same host and certificate-pin checks the
 // manual server form uses to a server read from a QR code. A QR is an
-// untrusted input and its pin becomes the entry's trust anchor — the pin is
-// what authenticates the server at connect time — so both must be well
+// untrusted input and its pin becomes the entry's trust anchor - the pin is
+// what authenticates the server at connect time - so both must be well
 // formed before the entry is accepted into the saved list. The fields are
 // trimmed first (the manual form trims on save; untrimmed QR values would be
 // stored and fail to compare at connect time).

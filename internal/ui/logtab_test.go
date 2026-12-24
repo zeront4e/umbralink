@@ -381,7 +381,7 @@ func TestLogFollowStopsWhenScrolledUp(t *testing.T) {
 // TestLogTabCompactControlsStackAboveTheLog is a regression test for the phone
 // layout: switching to the compact layout re-creates the filter controls as a
 // stacked column. Fyne only re-lays out a widget when its size changes, so
-// without an explicit re-layout the new controls stayed at y=0 — drawn on top
+// without an explicit re-layout the new controls stayed at y=0 - drawn on top
 // of each other and over the log entries.
 func TestLogTabCompactControlsStackAboveTheLog(t *testing.T) {
 	a := newMinSizeApp(t)

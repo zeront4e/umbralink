@@ -3,7 +3,7 @@
 // AndroidManifest.xml.
 //
 // Why it exists: the Fyne CLI's manifest encoder (fyne.io/tools binres)
-// predates the foregroundServiceType attribute — its resource table (which
+// predates the foregroundServiceType attribute - its resource table (which
 // must already contain every android: attribute name that is referenced) does
 // not, so the encoder errors on it. The attribute is therefore injected into
 // the *compiled* binary manifest after the fact, here.

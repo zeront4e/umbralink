@@ -1,5 +1,5 @@
   /* ====================================================================
-     DDS "Prism" design tokens — dark is the default; light is scoped to
+     DDS "Prism" design tokens - dark is the default; light is scoped to
      html[data-mode="light"]. The three brand accent tokens are the
      "Umbral" preset, sampled from the umbralink icon (violet cloud,
      magenta "U" glow, indigo starfield); all other values follow the
@@ -19,7 +19,7 @@
     --on-soft: #fff;
     --well: #0d0f2e; /* inset wells: code, logs, inputs */
 
-    /* SMOOTH GRADIENT FIELD (5 layers) — re-themes with the accent */
+    /* SMOOTH GRADIENT FIELD (5 layers) - re-themes with the accent */
     --dds-field:
       radial-gradient(1150px 880px at 12% -8%, color-mix(in srgb, var(--dds-accent) 55%, transparent), transparent 58%),
       radial-gradient(1050px 880px at 98% 2%, color-mix(in srgb, var(--dds-accent-2) 50%, transparent), transparent 58%),
@@ -27,7 +27,7 @@
       radial-gradient(920px 760px at 2% 94%, color-mix(in srgb, var(--dds-accent) 32%, transparent), transparent 62%),
       linear-gradient(150deg, #1c205c 0%, #15174a 42%, #1a1140 72%, #221a4e 100%);
 
-    /* BRAND ACCENT — THE RE-THEMING KNOB (Umbral preset) */
+    /* BRAND ACCENT - THE RE-THEMING KNOB (Umbral preset) */
     --dds-accent: #8a5cff; --dds-accent-2: #e060e0; --dds-accent-3: #4f8cff;
     --dds-grad: linear-gradient(120deg, var(--dds-accent), var(--dds-accent-2) 55%, var(--dds-accent-3));
     --dds-grad-2: linear-gradient(120deg, var(--dds-accent), var(--dds-accent-2));
@@ -35,7 +35,7 @@
     --dds-line: color-mix(in srgb, var(--dds-accent) 58%, transparent);
     --dds-glow: 0 0 30px -6px color-mix(in srgb, var(--dds-accent) 62%, transparent);
 
-    /* SIGNAL palette (constant — meaning never drifts) */
+    /* SIGNAL palette (constant - meaning never drifts) */
     --sig-blue: #4f8cff; --sig-coral: #ff5e5e; --sig-purple: #a855f7; --sig-amber: #ffb020;
     --sig-teal: #22d3ee; --sig-pink: #ff3d8b; --sig-green: #39e08a; --sig-orange: #ff8a3d;
 
@@ -45,7 +45,7 @@
     --dds-sans: 'Hind', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --dds-motion: 220ms cubic-bezier(.2, .8, .2, 1);
   }
-  /* LIGHT mode — only the mode-scoped neutrals + field swap */
+  /* LIGHT mode - only the mode-scoped neutrals + field swap */
   html[data-mode="light"] {
     color-scheme: light;
     --dds-bg: #e6e8f3;

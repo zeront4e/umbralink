@@ -6,15 +6,15 @@
 // battery-optimization exemption on API 23+, and starts a foreground
 // service (StartForeground) that elevates the process so the OS does not
 // kill or freeze it while another app (e.g. a browser using the tunnel) is
-// in the foreground — the service also shows the persistent notification.
+// in the foreground - the service also shows the persistent notification.
 // It also bridges to the system camera (CameraCapture) and to the default
 // web browser (OpenURL), both launched from the app's own process via a
-// native intent — the camera hands its image back through a MediaStore
+// native intent - the camera hands its image back through a MediaStore
 // entry, and OpenURL fires an ACTION_VIEW intent for the given URL.
 //
 // The JNI work is done directly against the Android runtime (the JavaVM is
-// discovered via JNI_GetCreatedJavaVMs — falling back to the loaded
-// libart.so path from /proc/self/maps — and the Application context via the
+// discovered via JNI_GetCreatedJavaVMs - falling back to the loaded
+// libart.so path from /proc/self/maps - and the Application context via the
 // hidden ActivityThread class), so it does not depend on any Fyne native
 // hook and does not need to run on the Android main thread.
 package keepalive
@@ -77,7 +77,7 @@ func Deactivate() {
 // elevates the process while a session is live, with status as the text
 // shown in the persistent notification. It may be called from any
 // goroutine and degrades to a no-op (a log line) when the Android runtime
-// or the service could not be launched — the wake lock still keeps the
+// or the service could not be launched - the wake lock still keeps the
 // session alive.
 func StartForeground(status string) {
 	mu.Lock()

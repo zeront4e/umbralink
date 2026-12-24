@@ -11,7 +11,7 @@ import (
 	"github.com/zeront4e/umbralink/internal/protocol"
 )
 
-// newLivenessClient builds a disconnected client with a quiet logger — enough
+// newLivenessClient builds a disconnected client with a quiet logger - enough
 // state for the control-plane liveness watchdog and teardown to run without a
 // server.
 func newLivenessClient(t *testing.T) *Client {

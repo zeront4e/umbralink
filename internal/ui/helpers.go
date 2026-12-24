@@ -21,7 +21,7 @@ import (
 )
 
 // wrappingLabel renders a label that wraps its text at word boundaries, so
-// its minimum size is only a couple of theme paddings — a full sentence (or
+// its minimum size is only a couple of theme paddings - a full sentence (or
 // a long path) never pins the container's minimum width. Only a single word
 // longer than the line is broken mid-word (with TextWrapBreak every line
 // could break anywhere, which read as "encr / ypted" on the phone). Use it

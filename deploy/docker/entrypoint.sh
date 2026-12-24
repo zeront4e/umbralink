@@ -1,5 +1,5 @@
 #!/bin/sh
-# umbralink container entrypoint — thin role dispatcher.
+# umbralink container entrypoint - thin role dispatcher.
 #
 # One image, two roles, selected by UMBRALINK_ROLE (default "server"):
 #   server  (default)  -> server-entrypoint.sh   the umbralink server: first-boot
@@ -12,9 +12,9 @@
 #
 # Both roles share the same binary (the nogui build already includes server +
 # client + keygen) and the same /data volume convention. This dispatcher does
-# the one thing both roles need in common — drop from root to
+# the one thing both roles need in common - drop from root to
 # UMBRALINK_UID:GID so the service never runs as root and every file in the
-# bind-mounted data directory stays host-accessible — then re-execs itself
+# bind-mounted data directory stays host-accessible - then re-execs itself
 # unprivileged and hands off to the role script. The role scripts do their own
 # seeding and supervision; see them for details.
 set -u

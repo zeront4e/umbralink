@@ -1,7 +1,7 @@
 # Docker deployment
 
-One image, two roles. The `umbralink:local` image contains the nogui binary —
-a headless server **and** a console client **and** `keygen` — so the **same**
+One image, two roles. The `umbralink:local` image contains the nogui binary -
+a headless server **and** a console client **and** `keygen` - so the **same**
 image runs either the **server** or an outbound-only **client peer**, selected
 at run time by the `UMBRALINK_ROLE` environment variable (`server` is the
 default). No second image is needed.
@@ -21,7 +21,7 @@ the **server** role. Jump to [Client](#client) for the peer container.
 The server runs on a dynamic-DNS domain (`vpn.example.com`), with
 **all** files it reads or writes in a `data/` directory next to `compose.yml`
 (i.e. `deploy/docker/data/` in the repo) and a **Let's Encrypt** certificate
-for the QUIC data plane, so clients rely on normal system trust — no pinning
+for the QUIC data plane, so clients rely on normal system trust - no pinning
 needed.
 
 ## How the Let's Encrypt certificate works
@@ -29,13 +29,13 @@ needed.
 The server obtains and renews its own certificate **in-process** (ACME,
 HTTP-01, via certmagic). There is no sidecar: WebTransport is HTTP/3 over
 QUIC (UDP) and stock Caddy cannot proxy it (caddyserver/caddy#5421), so a
-Caddy reverse proxy was never useful — only its certificate manager was, and
+Caddy reverse proxy was never useful - only its certificate manager was, and
 that now lives inside umbralink.
 
 | Plane | Protocol | Endpoint | Served by |
 |---|---|---|---|
 | Data | QUIC / TLS 1.3, **UDP 443** | `/umbralink[/<join-token>]` | umbralink, published **directly** (`443:8443/udp`) with the LE cert |
-| Web UI | plain HTTP over **TCP** | `http://127.0.0.1:7243/` on the host | umbralink — **host-only, never internet-reachable** |
+| Web UI | plain HTTP over **TCP** | `http://127.0.0.1:7243/` on the host | umbralink - **host-only, never internet-reachable** |
 | ACME | HTTP, **TCP 80** | `/.well-known/acme-challenge/` | umbralink (container port 8081, mapped to host 80) |
 
 The container runs **unprivileged**, so it cannot bind port 80 directly.
@@ -43,22 +43,22 @@ Instead the server answers ACME HTTP-01 challenges on container port **8081**
 (`tls.acme-http-port`), and `compose.yml` maps host `80` to it.
 
 The certificate assets (leaf, key, ACME account) live under
-`deploy/docker/data/certmagic/`. The server issues the certificate at startup — if it
+`deploy/docker/data/certmagic/`. The server issues the certificate at startup - if it
 cannot (no internet, the domain not resolving to this host yet, or `80/tcp`
 not reachable from the internet) it **refuses to start** and retries every
-30 s; there is no self-signed fallback. Renewals happen in-process (Let's
-Encrypt certs last 90 days; renewal is attempted around day 60) and take
-effect on the next handshake — no restart.
+30 s. There is no self-signed fallback. Renewals happen in-process (Let's
+Encrypt certs last 90 days. Renewal is attempted around day 60) and take
+effect on the next handshake - no restart.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `deploy/docker/Dockerfile` | Multi-stage image: `golang:1.27` build (CGO off, `-tags nogui` — headless server + console client + keygen, no Fyne) → slim `alpine` + openssl runtime. Both base images are pinned to a point-release tag and its manifest digest; the build stage must stay at or above the Go version `go.mod` requires. Serves **both** roles. |
-| `deploy/docker/compose.yml` | **Server** service; bind-mounts `./data:/data` (resolved relative to this directory); publishes `443/udp`, `8443/udp`, host `80` → container `8081` (ACME), and the web UI on `127.0.0.1:7243` |
+| `deploy/docker/Dockerfile` | Multi-stage image: `golang:1.27` build (CGO off, `-tags nogui` - headless server + console client + keygen, no Fyne) → slim `alpine` + openssl runtime. Both base images are pinned to a point-release tag and its manifest digest. The build stage must stay at or above the Go version `go.mod` requires. Serves **both** roles. |
+| `deploy/docker/compose.yml` | **Server** service; bind-mounts `./data:/data` (resolved relative to this directory). Publishes `443/udp`, `8443/udp`, host `80` → container `8081` (ACME), and the web UI on `127.0.0.1:7243` |
 | `deploy/docker/compose.client.yml` | **Client** service (same image, `UMBRALINK_ROLE=client`); bind-mounts `./client-data:/data`; publishes **no** ports |
 | `deploy/docker/entrypoint.sh` | Thin dispatcher: drops to a non-root UID/GID (shared by both roles), then `exec`s the role script chosen by `UMBRALINK_ROLE` (default `server`) |
-| `deploy/docker/server-entrypoint.sh` | Server role: seeds the config (fresh `join-path` token, `acme-domain` from `$UMBRALINK_DOMAIN`) + web-UI password on first boot, then runs the server as a supervised child that restarts on failure (gives up after 5 consecutive exits; the compose `restart: unless-stopped` then takes over); a compose healthcheck probes the web UI port (7243) |
+| `deploy/docker/server-entrypoint.sh` | Server role: seeds the config (fresh `join-path` token, `acme-domain` from `$UMBRALINK_DOMAIN`) + web-UI password on first boot, then runs the server as a supervised child that restarts on failure (gives up after 5 consecutive exits. The compose `restart: unless-stopped` then takes over); a compose healthcheck probes the web UI port (7243) |
 | `deploy/docker/client-entrypoint.sh` | Client role: seeds `identity.json` (keygen) on first boot and prints the pub key + key ID, then runs `umbralink client -headless` under a supervisor that reconnects on drop |
 | `deploy/docker/seed/configuration.yml` | Server config seed copied to `deploy/docker/data/configuration.yml` on first boot |
 | `.dockerignore` (repo root) | Keeps the build context clean (no `.git`, `third_party`, `dist`, local data); it must live at the build-context root, which is the repo root |
@@ -69,8 +69,8 @@ effect on the next handshake — no restart.
 2. `vpn.example.com` resolves to this machine's public IP
    (dynamic DNS updating it).
 3. The router forwards to the Docker host:
-   * `80/tcp` — ACME HTTP-01 challenges
-   * `443/udp` — **required** for the QUIC data plane (some ISPs block
+   * `80/tcp` - ACME HTTP-01 challenges
+   * `443/udp` - **required** for the QUIC data plane (some ISPs block
      inbound UDP 443; if clients can't connect, check this first)
 
 ## Quick start
@@ -92,7 +92,7 @@ docker compose -f deploy/docker/compose.yml logs -f umbralink    # wait for "sta
 | `deploy/docker/data/join-requests.json` | Pending join requests, created by the server itself |
 
 The `deploy/docker/data/` directory is created on first container start
-(gitignored, not part of the repo); the entrypoint chowns it to the target
+(gitignored, not part of the repo). The entrypoint chowns it to the target
 UID/GID on every boot, so a fresh checkout needs no pre-creation.
 
 ## Security: non-root container, host-accessible data
@@ -101,14 +101,14 @@ UID/GID on every boot, so a fresh checkout needs no pre-creation.
 root **only** to `chown -R` the data directory to the target UID/GID (default
 **1000:1000**, set via `UMBRALINK_UID` / `UMBRALINK_GID`), then re-execs
 itself via `su-exec` as that user. The config seeding and the server itself
-run unprivileged — which is exactly why the ACME challenge port is 8081
+run unprivileged - which is exactly why the ACME challenge port is 8081
 rather than 80.
 
 Consequences:
 
 * **All data files are owned by your host user** (default 1000), so
   `deploy/docker/data/configuration.yml`, the web-UI secret and the ACME state are
-  all directly readable/editable on the host — no `sudo`, no `docker cp`.
+  all directly readable/editable on the host - no `sudo`, no `docker cp`.
 * If your host user is **not** 1000:
   `export UMBRALINK_UID=$(id -u) UMBRALINK_GID=$(id -g)` in the environment
   (or a `.env` file next to `compose.yml`), and chown any already-created
@@ -117,7 +117,7 @@ Consequences:
 
 ## Web UI
 
-* `http://127.0.0.1:7243/` on the Docker host — **loopback only**. It is not
+* `http://127.0.0.1:7243/` on the Docker host - **loopback only**. It is not
   published on the domain and not reachable from other machines.
 * The page edits `deploy/docker/data/configuration.yml` from the browser: structured tabs for
   server settings, TLS, clients and services (no YAML required), plus an
@@ -127,12 +127,12 @@ Consequences:
   is checked). The web UI **requires** the password file: without it the UI
   does not start at all. First boot generates a 64-character random password,
   stores only its hex SHA-256 in `deploy/docker/data/server-webui-secret.txt`, and prints
-  the password once to `docker compose -f deploy/docker/compose.yml logs umbralink` — save it.
+  the password once to `docker compose -f deploy/docker/compose.yml logs umbralink` - save it.
 * The secret file holds the SHA-256 hash, so the plaintext password never
   lives on disk. A file whose content is *not* a valid 64-hex-digit hash
   matches no password (the UI stays locked). Generate one the same way with
   `umbralink server webui-secret`.
-* The secret file is re-read per request — rotate it without a restart.
+* The secret file is re-read per request - rotate it without a restart.
   Deleting it **locks** the UI (`503`) until a password is restored.
 * The container binds `0.0.0.0:7243` (it must, to be reachable through the
   published port) and the entrypoint passes `-webui-allow-exposed` for that.
@@ -150,7 +150,7 @@ umbralink keygen -name alice -password secret -out alice.json
 # prints: Public key: <BASE64>  +  Key ID: <12 chars>
 ```
 
-**Option A — join flow (recommended):** the client dials the join endpoint
+**Option A - join flow (recommended):** the client dials the join endpoint
 and you approve it in the web UI (a free `127.0.42.x` IP is auto-assigned):
 
 ```sh
@@ -158,7 +158,7 @@ umbralink client -host vpn.example.com -port 443 \
   -path /umbralink/<join-token> -identity alice.json -password secret
 ```
 
-**Option B — pre-register:**
+**Option B - pre-register:**
 
 ```sh
 docker compose -f deploy/docker/compose.yml run --rm --entrypoint umbralink umbralink \
@@ -170,11 +170,11 @@ umbralink client -host vpn.example.com -port 443 \
 
 Notes:
 
-* **No `-pin` needed** — the server presents a publicly signed Let's Encrypt
+* **No `-pin` needed** - the server presents a publicly signed Let's Encrypt
   certificate, so normal certificate verification against the system roots
   succeeds. Optional: add `-pin <FINGERPRINT>` to pin the exact leaf (see
   below); `-ca` / `-insecure` are available as usual.
-* `-port 443` is required for the domain path — the client default is
+* `-port 443` is required for the domain path - the client default is
   `8443` (`8443/udp` is also published, so reaching the host by IP works
   without `-port`).
 * Registered clients dial the default path `/umbralink`; the join token path
@@ -196,14 +196,14 @@ openssl x509 -in "deploy/docker/data/certmagic/certificates/<issuer>/vpn.example
 ```
 
 The fingerprint changes whenever the certificate is renewed (roughly every
-90 days) — pinning trades "system trust" for "must update clients on
+90 days) - pinning trades "system trust" for "must update clients on
 renewal", so it is only worth it if you want to defend against a compromised
 CA.
 
 ## Managing the running server
 
 * **Edit the config:** change `deploy/docker/data/configuration.yml` (or use the web UI).
-  The change is reloaded live, atomically and only if valid — an invalid
+  The change is reloaded live, atomically and only if valid - an invalid
   file is rejected and the previous config stays in effect.
 * **Run CLI subcommands against the live config:**
 
@@ -231,7 +231,7 @@ when the session drops.
 A client's exposed service is reached **through the client's loopback peer IP**
 (e.g. `127.0.42.2:9001`), *not* by a port on the client container. The umbralink
 client process relays peer traffic to `127.0.0.1:<port>` **inside its own
-network namespace** — the container's. So the process you want to tunnel must be
+network namespace** - the container's. So the process you want to tunnel must be
 listening there. Three ways to arrange that:
 
 * **Co-locate** the service in the same container (e.g. `FROM umbralink:local`
@@ -271,7 +271,7 @@ Public key:      <BASE64>
 Key ID:          <12 chars>
 ```
 
-Admit the client one of two ways (the same two flows as the bare binary — see the
+Admit the client one of two ways (the same two flows as the bare binary - see the
 server section's "Clients"):
 
 * **Pre-register:** add the client to the server config with the printed public
@@ -285,8 +285,8 @@ server section's "Clients"):
 
 * **Join flow:** set `UMBRALINK_PATH=/umbralink/<join-token>` (the token is in
   the server's `configuration.yml` and the startup logs). The client's first
-  connect records a join request; approve it in the web UI. While pending, the
-  client keeps retrying (the same identity just refreshes the request — it does
+  connect records a join request. Approve it in the web UI. While pending, the
+  client keeps retrying (the same identity just refreshes the request - it does
   not consume the server's new-key rate budget) and connects on the cycle after
   you approve it.
 
@@ -297,21 +297,21 @@ If you mount a ready-made `identity.json` into `client-data/`, first boot skips
 
 | Env var | Required | Default | Meaning |
 |---|---|---|---|
-| `UMBRALINK_ROLE` | — | `server` | set to `client` for this role |
-| `UMBRALINK_SERVER_HOST` | **yes** | — | server name or IP |
-| `UMBRALINK_PASSWORD` | **yes** | — | identity passphrase (env only — never on disk or the command line) |
-| `UMBRALINK_CLIENT_NAME` | to keygen | — | client name, used only to create a fresh identity |
+| `UMBRALINK_ROLE` | - | `server` | set to `client` for this role |
+| `UMBRALINK_SERVER_HOST` | **yes** | - | server name or IP |
+| `UMBRALINK_PASSWORD` | **yes** | - | identity passphrase (env only - never on disk or the command line) |
+| `UMBRALINK_CLIENT_NAME` | to keygen | - | client name, used only to create a fresh identity |
 | `UMBRALINK_SERVER_PORT` | no | `443` | `8443` when reaching the host by IP |
 | `UMBRALINK_PATH` | no | `/umbralink` | `/umbralink/<join-token>` for the join flow |
-| `UMBRALINK_SERVICES` | no | — | services to expose, e.g. `web:9001/tcp,80/tcp` |
+| `UMBRALINK_SERVICES` | no | - | services to expose, e.g. `web:9001/tcp,80/tcp` |
 | `UMBRALINK_SERVICE_ADDR` | no | `127.0.0.1` | where this client's own services are reached locally (IP or hostname) |
-| `UMBRALINK_PIN` | no | — | base64 SHA-256 leaf pin |
-| `UMBRALINK_CA` | no | — | PEM CA file path to verify the server against |
-| `UMBRALINK_INSECURE` | no | — | `1` to skip verification (development only) |
-| `UMBRALINK_SERVER_NAME` | no | — | TLS SNI override (dialling by IP) |
-| `UMBRALINK_EXIT_AFTER` | no | — | pass through to the client |
+| `UMBRALINK_PIN` | no | - | base64 SHA-256 leaf pin |
+| `UMBRALINK_CA` | no | - | PEM CA file path to verify the server against |
+| `UMBRALINK_INSECURE` | no | - | `1` to skip verification (development only) |
+| `UMBRALINK_SERVER_NAME` | no | - | TLS SNI override (dialling by IP) |
+| `UMBRALINK_EXIT_AFTER` | no | - | pass through to the client |
 
-With a Let's Encrypt server there is **no `-pin` needed** — the client verifies
+With a Let's Encrypt server there is **no `-pin` needed** - the client verifies
 the server's publicly signed certificate against the system roots (the image
 ships `ca-certificates`). Add `UMBRALINK_PIN` only to defend against a
 compromised CA.
@@ -319,7 +319,7 @@ compromised CA.
 ### Exposing services + access control
 
 `UMBRALINK_SERVICES` announces this client's own services. By default an
-announced/own service is **owner-only** — other peers cannot reach it until the
+announced/own service is **owner-only** - other peers cannot reach it until the
 admin grants access. In the server's `configuration.yml` (or the web UI),
 declare the service with `owner: <this client>` and an `access` list:
 
@@ -333,12 +333,12 @@ services:
       access: [client-a, client-b]   # empty/missing = all
 ```
 
-A UDP-only service can't be reachability-probed (it reports no status); TCP is
+A UDP-only service can't be reachability-probed (it reports no status). TCP is
 checked by the service owner.
 
 ### Auto-reconnect
 
-The headless client exits when its session closes; the entrypoint relaunches it
+The headless client exits when its session closes. The entrypoint relaunches it
 with a short backoff, so a transient network drop or a server restart
 re-establishes the tunnel automatically. A clean exit (status 0, e.g.
 `-exit-after` elapsed) stops the supervisor.
@@ -377,7 +377,7 @@ Success: `curl` exit code 0 and the expected body.
 | State | Where | Survives |
 |---|---|---|
 | umbralink config, join requests, web-UI secret, ACME state (server) | `deploy/docker/data/` (bind mount) | `docker compose down`, image rebuilds, host reboots (remove the directory manually to reset) |
-| umbralink identity key (client) | `deploy/docker/client-data/` (bind mount) | same — remove the directory to force a fresh keygen (which mints a *new* key that must be re-admitted) |
+| umbralink identity key (client) | `deploy/docker/client-data/` (bind mount) | same - remove the directory to force a fresh keygen (which mints a *new* key that must be re-admitted) |
 
 ## Ports
 
@@ -388,7 +388,7 @@ Success: `curl` exit code 0 and the expected body.
 | 8443 | udp | Client default port (direct access) |
 | 127.0.0.1:7243 | tcp | Web UI (loopback only) |
 
-These are the **server-role** ports. The **client** role publishes none — it is
+These are the **server-role** ports. The **client** role publishes none - it is
 outbound-only.
 
 ## Renewal behaviour
@@ -396,7 +396,7 @@ outbound-only.
 The in-process certificate manager renews the Let's Encrypt certificate
 automatically (about 60 days after issuance) and stores the new pair in
 `deploy/docker/data/certmagic/`. The server serves the renewed certificate on the next
-handshake — no restart, no disconnect. If a renewal attempt fails
+handshake - no restart, no disconnect. If a renewal attempt fails
 transiently it is retried on the usual maintenance interval.
 
 ## Upgrades / rebuilds
@@ -407,19 +407,19 @@ docker compose -f deploy/docker/compose.yml build && docker compose -f deploy/do
 ```
 
 `deploy/docker/data/` persists, so the config, client registrations, join requests and
-web-UI password are unchanged. Clients keep working across the bump — the
+web-UI password are unchanged. Clients keep working across the bump - the
 certificate (and thus system trust) is unaffected unless `deploy/docker/data/certmagic`
 was also reset.
 
 Optional environment variables: `UMBRALINK_ROLE` (`server` (default) or
-`client` — selects the role; see the [Client](#client) configuration table for
+`client` - selects the role; see the [Client](#client) configuration table for
 the client-specific vars), `UMBRALINK_UID` / `UMBRALINK_GID` (default
 `1000`), `UMBRALINK_DATA_DIR` (default `/data`), `UMBRALINK_DOMAIN` (domain
-the in-process ACME manages; default `vpn.example.com`),
+the in-process ACME manages. Default `vpn.example.com`),
 `UMBRALINK_WEBUI_LISTEN` (default `0.0.0.0:7243`), `UMBRALINK_WEBUI_ALLOW_EXPOSED`
 (default `1`; set `0` to make the server refuse the non-loopback web UI bind
-— the server then keeps running **without** the web UI, which is logged and
-leaves the published 7243 port dead; to get a UI at all you must also point
+- the server then keeps running **without** the web UI, which is logged and
+leaves the published 7243 port dead. To get a UI at all you must also point
 `UMBRALINK_WEBUI_LISTEN` at loopback and change the port publish
 accordingly). Compose:
 `UMBRALINK_VERSION` (image build version, default `dev`).
@@ -432,13 +432,13 @@ accordingly). Compose:
   to it. Check from the internet: `curl -v http://vpn.example.com/.well-known/acme-challenge/`.
   Note the challenge listener is **ephemeral**: the server only listens on the
   challenge port while a challenge is in flight, so a `connection refused` in
-  steady state is normal — the check is only meaningful in the middle of a
+  steady state is normal - the check is only meaningful in the middle of a
   retry (it should then return `404` for a random path, proving port 80
   reaches the container). The container keeps retrying, so fixing
   DNS/forwards is enough.
 * **Clients can't connect but the web UI works** → UDP 443 is not reaching
   the host (router forward missing, or the ISP blocks inbound UDP 443).
-* **Web UI 401** → the username may be anything; only the password is
+* **Web UI 401** → the username may be anything. Only the password is
   checked. The password is the one printed at first boot (the file
   `deploy/docker/data/server-webui-secret.txt` holds only its SHA-256 hash).
 * **Cert renewal disconnect** → none: renewals are picked up in-process on

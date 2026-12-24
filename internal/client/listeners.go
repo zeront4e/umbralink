@@ -64,7 +64,7 @@ const bindRetryDelay = 2 * time.Second
 
 // maxBindRetries is the number of consecutive bind retries per key before the
 // client gives up on its own (a port held by another process will not free
-// up on its own) — the next topology broadcast still re-applies it.
+// up on its own) - the next topology broadcast still re-applies it.
 const maxBindRetries = 5
 
 type localUDPSocket struct {

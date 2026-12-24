@@ -11,7 +11,7 @@
 	    -app-version / -app-build for a custom manifest), so
 	    build/build-android.sh injects them at build time from
 	    internal/version/version.go (or a pinned version on the command
-	    line) and restores this file afterwards — internal/version/version.go
+	    line) and restores this file afterwards - internal/version/version.go
 	    is the single source of truth for the version.
 	  * WAKE_LOCK + REQUEST_IGNORE_BATTERY_OPTIMIZATIONS back the
 	    background keep-alive (internal/keepalive).
@@ -41,7 +41,7 @@
 		     throw ActivityNotFoundException). The activity checks the calling
 		     uid (only the app itself may use it) and validates the "output"
 		     path, so the export is not a security hole.
-		     NOTE: it must come before GoNativeActivity — the Fyne mobile packager
+		     NOTE: it must come before GoNativeActivity - the Fyne mobile packager
 		     reads the LAST <activity> element and requires it to be GoNativeActivity. -->
 		<activity android:name=".CameraCaptureActivity"
 			android:exported="true"

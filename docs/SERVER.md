@@ -33,28 +33,28 @@ this page is the reference.
 
 * Set `server.tls.self-signed: true` (or leave `cert`/`key` empty) to **auto‑generate** a self‑signed cert (default validity 24h). The server prints its **certificate fingerprint** at startup.
 * Provide your own with `server.tls.cert` / `server.tls.key`.
-* Or obtain and renew a **Let's Encrypt** certificate in-process (ACME, HTTP‑01) with `server.tls.acme-domain` (mutually exclusive with the other options). The server issues the cert at startup — refusing to start if it cannot — and renews it automatically. The challenge is answered on `acme-http-port` (default `80`), use an unprivileged port (e.g. `8081`) in containers. See the [Docker deployment](../README.md#docker).
+* Or obtain and renew a **Let's Encrypt** certificate in-process (ACME, HTTP‑01) with `server.tls.acme-domain` (mutually exclusive with the other options). The server issues the cert at startup - refusing to start if it cannot - and renews it automatically. The challenge is answered on `acme-http-port` (default `80`), use an unprivileged port (e.g. `8081`) in containers. See the [Docker deployment](../README.md#docker).
 
 ## Client authentication
 
 * Each client is identified by a unique **hybrid Ed25519 + ML‑DSA‑65 public key** in the config. A client that cannot authenticate is **dropped immediately**.
 * The identity is **composite**: every signature is valid only if *both* halves verify, so a future quantum adversary cannot forge it by breaking Ed25519, and a classical adversary cannot forge it by breaking ML‑DSA. The server's generated self‑signed certificate is ML‑DSA‑65, and the TLS key exchange prefers the hybrid `X25519MLKEM768` group.
 * Client‑to‑client tunnels are **end‑to‑end encrypted** (see [End-to-end encryption](SECURITY.md)). The server sees only ciphertext and the plaintext routing header.
-* Keys expire after `server.key-expiry` (default `90d`) measured from the registration time the **server recorded** (`created-at`, set when the client is added or its join request approved), never from a timestamp the client claims — a stolen key cannot extend its own life. Entries without `created-at` fall back to the client's signed claim (legacy files).
+* Keys expire after `server.key-expiry` (default `90d`) measured from the registration time the **server recorded** (`created-at`, set when the client is added or its join request approved), never from a timestamp the client claims - a stolen key cannot extend its own life. Entries without `created-at` fall back to the client's signed claim (legacy files).
 * `server.auth-timeout` (default `10s`) bounds how long the server waits for the client's auth message.
 * Devices with a **validly signed but unregistered** key are not dropped silently: they are recorded as a **join request** for admin approval (next section).
 * With a `join-path` token set, join requests are only recorded on the **secret join path**, the default path `/umbralink` serves registered clients only. With no token, the default path also records join requests (back‑compat).
-* **The endpoint is silent to probes.** Requests that carry no pre‑authentication data get **no reply at all** — the connection is dropped: unknown paths (instead of the old 404), plain HTTP/3 requests such as `curl` on any path (instead of the old 400), and unregistered keys on the default path (the session closes without the old “unknown client” error). So an attacker on the network cannot enumerate paths, confirm a join token, or learn which client names are registered, the only things that still get protocol replies are registered clients on the default path (whose *registered‑name* failures keep their specific error for diagnostics) and join requests on the secret join path (which must answer “awaiting admin approval”). The TLS handshake and certificate remain visible, of course — that is the endpoint itself.
+* **The endpoint is silent to probes.** Requests that carry no pre‑authentication data get **no reply at all** - the connection is dropped: unknown paths (instead of the old 404), plain HTTP/3 requests such as `curl` on any path (instead of the old 400), and unregistered keys on the default path (the session closes without the old “unknown client” error). So an attacker on the network cannot enumerate paths, confirm a join token, or learn which client names are registered, the only things that still get protocol replies are registered clients on the default path (whose *registered‑name* failures keep their specific error for diagnostics) and join requests on the secret join path (which must answer “awaiting admin approval”). The TLS handshake and certificate remain visible, of course - that is the endpoint itself.
 
 ## Join requests (onboarding)
 
 Instead of pasting public keys into the config by hand, let a device request a join:
 
 1. `server init` generates a **join-path token** and prints the endpoint, e.g.
-   `https://203.0.113.10:8443/umbralink/<token>` — the real token is unique per
+   `https://203.0.113.10:8443/umbralink/<token>` - the real token is unique per
    server and only printed there (also shown in the web UI, with a copy
    button).
-2. On the device: `umbralink keygen -name alice -password secret` — this prints
+2. On the device: `umbralink keygen -name alice -password secret` - this prints
    the public key and a short **key ID**.
 3. Connect with the non‑public path:
    `umbralink client -host 203.0.113.10 -path /umbralink/<token> -insecure -password secret`
@@ -62,7 +62,7 @@ Instead of pasting public keys into the config by hand, let a device request a j
    (*"awaiting admin approval: key-id …"*), and the GUI client shows it in the
    status bar and the Identity tab.
 5. In the **web UI** the request appears in the pending join table (name, key
-   ID, public key, first/last seen, source). **Allow** registers the client —
+   ID, public key, first/last seen, source). **Allow** registers the client -
    the claimed name and key are kept, and the next free IP of `server.subnet` (first address not already taken)
    is assigned to it, **Reject** discards the request.
 6. Re-run the client and it connects. Registered clients may use the join
@@ -95,7 +95,7 @@ without leaving the terminal:
   **Validation runs
   live as you type** (the page checks the document against the server without
   saving and clears the error once it is fixed), **Save** then applies it
-  atomically — the same reload path the file watcher uses. An invalid change
+  atomically - the same reload path the file watcher uses. An invalid change
   is rejected with a `422` and the old config stays in effect.
 * **Restart-required changes** (`server.listen` and everything under
   `server.tls`) are saved but only take effect after a server restart, the UI
@@ -114,7 +114,7 @@ without leaving the terminal:
   file exists, without one it does not listen at all (the server logs how to
   create it). Run `umbralink server webui-secret` to generate a 64‑character
   random password (printed once to the console) and store its SHA‑256 hash in
-  `server-webui-secret.txt` — the plaintext password never lives on disk.
+  `server-webui-secret.txt` - the plaintext password never lives on disk.
   `umbralink server init` creates one automatically for a fresh install.
   Closing the page then requires HTTP basic auth (any username). Deleting or
   emptying the file **locks the UI** (`503`) until a password is restored;
@@ -140,7 +140,7 @@ without leaving the terminal:
 ## `configuration.yml` reference
 
 A fully commented example covering every option is in
-[`docs/configuration.example.yml`](configuration.example.yml) — copy it, paste in
+[`docs/configuration.example.yml`](configuration.example.yml) - copy it, paste in
 your `keygen` public keys, and run the server.
 
 ```yaml

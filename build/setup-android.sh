@@ -51,7 +51,7 @@ fetch() {
   curl -fL --retry 3 -o "$dest" "$url"
 }
 
-# verify <file> <expected-sha256> <label> — fail loudly on any mismatch.
+# verify <file> <expected-sha256> <label> - fail loudly on any mismatch.
 verify() {
   local file="$1" want="$2" label="$3" actual
   actual="$(

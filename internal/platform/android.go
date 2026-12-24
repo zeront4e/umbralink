@@ -141,7 +141,7 @@ func CameraAvailable() bool {
 
 // CameraCapture launches the system camera and waits up to timeout for the
 // captured image at outPath. It prefers the native intent bridge (launched
-// from the app's own process, image returned via a MediaStore entry — the
+// from the app's own process, image returned via a MediaStore entry - the
 // shell launch is denied by current Android, see cameraCaptureShell) and
 // falls back to the shell when the runtime is not locatable.
 func CameraCapture(outPath string, timeout time.Duration) error {
@@ -195,7 +195,7 @@ func OpenURL(url string) error {
 // manager to start the camera. On current Android this is rejected with a
 // SecurityException ("package=com.android.shell does not belong to
 // uid=<app>"), because am presents itself to the activity manager as the
-// shell package running under the app's uid — an identity mismatch that is
+// shell package running under the app's uid - an identity mismatch that is
 // denied outright. It is kept only for devices where the Android runtime
 // cannot be located, where a working launch beats a SecurityException.
 func cameraCaptureShell(outPath string, timeout time.Duration) error {

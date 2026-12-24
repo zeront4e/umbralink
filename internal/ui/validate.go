@@ -120,7 +120,7 @@ func pathValidator() fyne.StringValidator {
 
 // serverURLValidator validates the "From URL" field of the server dialog: a
 // parseable server URL (with or without a scheme) whose host is a domain
-// name or IP address — the same host rules as the manual host field.
+// name or IP address - the same host rules as the manual host field.
 func serverURLValidator() fyne.StringValidator {
 	return func(text string) error {
 		host, _, _, err := client.ParseServerURL(text)

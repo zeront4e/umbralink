@@ -90,7 +90,7 @@ const (
 const webuiAuthLimiterCap = 4096
 
 // webuiAuthPruneInterval: stale entries are dropped every N recorded
-// failures, not on every failure — a per-request full-map scan is exactly
+// failures, not on every failure - a per-request full-map scan is exactly
 // the cost an address-rotating attacker would otherwise force.
 const webuiAuthPruneInterval = 64
 
@@ -178,7 +178,7 @@ func (l *webuiAuthLimiter) recordFailure(addr string) bool {
 // without bound. It runs only when the map is at its cap. Locked-out
 // addresses are skipped: evicting one would silently lift its lockout
 // (the limiter exists precisely to throttle them). If every tracked
-// address is locked out the coldest one is evicted anyway — bounded
+// address is locked out the coldest one is evicted anyway - bounded
 // memory wins, and the evicting client is already paying 429s from the
 // other locked-out addresses. The caller must hold l.mu.
 func (l *webuiAuthLimiter) evictLeastRecentlyFailedLocked() {
@@ -303,8 +303,8 @@ func (s *Server) startWebUI() {
 		ln:      ln,
 		limiter: newWebuiAuthLimiter(),
 		srv: &http.Server{
-			// The security headers are outermost so that every response —
-			// page, API, logo, and the 4xx/5xx error paths below them —
+			// The security headers are outermost so that every response -
+			// page, API, logo, and the 4xx/5xx error paths below them -
 			// carries them.
 			// Host/Origin validation next: it rejects DNS-rebinding and
 			// cross-origin requests before they can even attempt auth.
@@ -417,7 +417,7 @@ func (s *Server) webUIHostCheck(next http.Handler) http.Handler {
 }
 
 // webUICSP pins the page's egress to itself: all of its scripts and styles
-// are same-origin assets (/app.js, /app-theme.js, /app.css — kept outside
+// are same-origin assets (/app.js, /app-theme.js, /app.css - kept outside
 // the HTML precisely so no 'unsafe-inline' exemption is needed), and the
 // only allowed remote origin is the Google Fonts stylesheet and its font
 // files. frame-ancestors 'none' refuses framing even where X-Frame-Options
@@ -427,17 +427,17 @@ const webUICSP = "default-src 'self'; script-src 'self'; style-src 'self' https:
 
 // webUIHeaders sets the security headers on every web UI response:
 //
-//   - X-Frame-Options: DENY / frame-ancestors 'none' — refuse to be
+//   - X-Frame-Options: DENY / frame-ancestors 'none' - refuse to be
 //     embedded in a frame: with cached basic-auth credentials a framed
 //     admin UI can be clickjacked (an overlay on an attacker page induces
 //     a join approval or a config save the admin never sees).
-//   - Content-Security-Policy — contain a future XSS regression and pin
+//   - Content-Security-Policy - contain a future XSS regression and pin
 //     the page's network egress (see webUICSP).
-//   - X-Content-Type-Options: nosniff — keep the browser from MIME-sniffing
+//   - X-Content-Type-Options: nosniff - keep the browser from MIME-sniffing
 //     the JSON API into executable content types.
-//   - Referrer-Policy: no-referrer — never send the page URL to a
+//   - Referrer-Policy: no-referrer - never send the page URL to a
 //     third party (the font requests are the only external egress).
-//   - Cache-Control: no-store on the page and the API — the responses
+//   - Cache-Control: no-store on the page and the API - the responses
 //     carry admin state (the join endpoint in /api/status, the config
 //     contents, log lines) and must not be served stale, e.g. from a
 //     proxy or browser cache after the join token is regenerated.
@@ -964,7 +964,7 @@ func (s *Server) handleWebUIJoinReject(w http.ResponseWriter, r *http.Request) {
 // read the same state and clobber each other's write (last-writer-wins: an
 // approved client entry could otherwise vanish from the file until the next
 // reload). The critical sections are local file I/O and config parsing only
-// — never network calls. It is package-level because there is one server
+// - never network calls. It is package-level because there is one server
 // (one config file) per process.
 var configWriteMu sync.Mutex
 

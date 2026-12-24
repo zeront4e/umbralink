@@ -122,9 +122,9 @@ func probeNoReply(t *testing.T, addr, path string) {
 // TestUnauthenticatedRequestsDropped is the live regression test for the
 // pre-authentication filter: before the drop, unknown paths answered 404 and
 // real paths 400, which let an attacker enumerate paths and confirm the join
-// token (404 = wrong token, upgrade = right one). Now every probe — plain
+// token (404 = wrong token, upgrade = right one). Now every probe - plain
 // HTTP/3 on an unknown path, the default path, a wrong join token, or even
-// the right one — gets no reply at all, no join request is recorded, and the
+// the right one - gets no reply at all, no join request is recorded, and the
 // server still serves real clients afterwards.
 func TestUnauthenticatedRequestsDropped(t *testing.T) {
 	s, cfg, kp := newDropTestServer(t)
@@ -178,7 +178,7 @@ func TestUnauthenticatedRequestsDropped(t *testing.T) {
 
 // TestWebTransportDialUnknownPathDropped asserts that a real WebTransport
 // client is likewise dropped (no session is established) when it dials a
-// path that is neither the default path nor the join path — the drop happens
+// path that is neither the default path nor the join path - the drop happens
 // before the upgrade, so no session goroutines start and no join request is
 // recorded.
 func TestWebTransportDialUnknownPathDropped(t *testing.T) {

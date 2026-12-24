@@ -382,16 +382,16 @@ func (a *App) onSessionStopped(gen int, reason error, idle bool) {
 // being retried. The caller must hold a.mu.
 func (a *App) reconnectStatusTextLocked() string {
 	if a.reconnectAttempt <= 0 {
-		return "Connection lost — reconnecting…"
+		return "Connection lost - reconnecting…"
 	}
 
 	delay := a.reconnectDelay.Round(time.Second)
 
 	if delay <= 0 {
-		return fmt.Sprintf("Connection lost — reconnecting (attempt %d)…", a.reconnectAttempt)
+		return fmt.Sprintf("Connection lost - reconnecting (attempt %d)…", a.reconnectAttempt)
 	}
 
-	return fmt.Sprintf("Connection lost — retrying in %s (attempt %d)…", delay, a.reconnectAttempt)
+	return fmt.Sprintf("Connection lost - retrying in %s (attempt %d)…", delay, a.reconnectAttempt)
 }
 
 // applyConnectionSettings applies changed keep-alive preferences to the live

@@ -31,7 +31,7 @@ var (
 	ddAccent3 = color.NRGBA{R: 0x4f, G: 0x8c, B: 0xff, A: 0xff} // indigo
 )
 
-// --- signal palette (constant — meaning never drifts) ----------------------
+// --- signal palette (constant - meaning never drifts) ----------------------
 
 var (
 	ddSigGreen = color.NRGBA{R: 0x39, G: 0xe0, B: 0x8a, A: 0xff}
@@ -99,7 +99,7 @@ func nDark() nd {
 		inputBg:   color.NRGBA{R: 0x0d, G: 0x0f, B: 0x2e, A: 0x99}, // 60%
 		menuBg:    color.NRGBA{R: 0x14, G: 0x16, B: 0x3c, A: 0xf7}, // 97%
 		// Fyne paints ColorNameOverlayBackground as the (nearly) opaque
-		// dialog/popup panel and discards its alpha — so this is a solid
+		// dialog/popup panel and discards its alpha - so this is a solid
 		// panel color, not a translucent scrim.
 		overlay: color.NRGBA{R: 0x06, G: 0x08, B: 0x1a, A: 0xff},
 		// Kept faint: the GL shadow shader renders a full-strength color as
@@ -112,7 +112,7 @@ func nDark() nd {
 
 func nLight() nd {
 	// Note: the DDS "on-soft" token (light) is accent @ 68% mixed with
-	// #17132e — that mid-purple is for text on *soft accent tints* and has
+	// #17132e - that mid-purple is for text on *soft accent tints* and has
 	// almost no contrast against a solid accent, so it must NOT be mapped
 	// onto the high-importance button label (it reads as a disabled button).
 	return nd{
@@ -136,7 +136,7 @@ func nLight() nd {
 		// Faint as in dark mode (see the note on the dark shadow token).
 		shadow: color.NRGBA{R: 0x2e, G: 0x32, B: 0x6e, A: 0x40}, // 25%
 		// White, as in dark mode: on a solid violet fill it keeps the label
-		// (and icon) clearly readable — the CTA rule from the design system
+		// (and icon) clearly readable - the CTA rule from the design system
 		// (white text on the accent gradient, both modes).
 		onPrimary: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
 	}
