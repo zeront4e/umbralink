@@ -85,6 +85,10 @@ const (
 	// TypeServiceNotification is pushed by the server to the clients that are
 	// allowed to receive a service notification.
 	TypeServiceNotification Type = 13
+	// TypeServiceConfigStatus is pushed by the server to a client that
+	// advertised the service-config-requests capability, telling it which of
+	// its announced services are configured/allowed, pending, or conflicted.
+	TypeServiceConfigStatus Type = 14
 )
 
 const (
@@ -125,6 +129,11 @@ type Hello struct {
 // CapabilityServiceNotification is advertised by clients and servers that
 // support service notifications (TypeServiceNotify/Result/Notification).
 const CapabilityServiceNotification = "service-notification"
+
+// CapabilityServiceConfigRequests is advertised by clients that understand
+// TypeServiceConfigStatus and by servers that record service configuration
+// requests from announcements.
+const CapabilityServiceConfigRequests = "service-config-requests"
 
 // Auth is the client's authentication message.
 //
@@ -293,6 +302,28 @@ type ServiceNotification struct {
 	// NotificationURL is the server-configured click target for this service
 	// (http/https or a custom app scheme, optional).
 	NotificationURL string `json:"notificationUrl,omitempty"`
+}
+
+// Service configuration state values reported to the owning client.
+const (
+	ServiceConfigAllowed       = "allowed"
+	ServiceConfigPending       = "pending"
+	ServiceConfigConflict      = "conflict"
+	ServiceConfigNotConfigured = "not-configured"
+)
+
+// ServiceConfigState reports the server-side state of one service a client
+// announced.
+type ServiceConfigState struct {
+	Name   string `json:"name"`
+	State  string `json:"state"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// ServiceConfigStatus is pushed by the server to a client for its own
+// announced services (capability-gated with CapabilityServiceConfigRequests).
+type ServiceConfigStatus struct {
+	Services []ServiceConfigState `json:"services"`
 }
 
 // ServiceStatus reports the reachability of one service of one peer.
@@ -545,7 +576,8 @@ func (t Type) valid() bool {
 	switch t {
 	case TypeHello, TypeHelloAck, TypeAuth, TypeAuthResult, TypeTopology,
 		TypeServiceAnnounce, TypeServiceStatus, TypePing, TypePong, TypeErr,
-		TypeServiceNotify, TypeServiceNotifyResult, TypeServiceNotification:
+		TypeServiceNotify, TypeServiceNotifyResult, TypeServiceNotification,
+		TypeServiceConfigStatus:
 		return true
 	default:
 		return false

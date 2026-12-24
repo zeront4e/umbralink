@@ -6,6 +6,7 @@ import {
 } from '../utils.js';
 import { Icon, SaveBar } from '../ui.jsx';
 import { ServiceDialog } from './ServiceDialog.jsx';
+import { ServiceRequestsSection } from './ServiceRequestsSection.jsx';
 
 var EMPTY_FILTERS = { query: '', owner: 'all', protocol: 'all', access: 'all' };
 
@@ -69,6 +70,12 @@ export function ServicesPage(props) {
 
   return (
     <section className={'tab' + (props.active ? ' active' : '')} id="tab-services">
+      <ServiceRequestsSection
+        active={props.active}
+        requests={props.serviceRequests || []}
+        refreshRequests={props.refreshServiceRequests}
+        loadConfig={props.loadConfig} />
+
       <section className="card">
         <div className="row">
           <div>
@@ -177,7 +184,7 @@ export function ServicesPage(props) {
                         </div>
                       </td>
                       <td data-label="Owner">
-                        {s.owner || <span className="muted">—</span>}
+                        {s.owner || <span className="muted">-</span>}
                         {s.owner === serverName && <span className="muted"> (server)</span>}
                       </td>
                       <td data-label="Ports" className="keyid port-cell">{formatPorts(s)}</td>

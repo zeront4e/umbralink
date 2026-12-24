@@ -9,13 +9,10 @@
 package config
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/png" // service icons are PNGs
 	"io"
 	"math"
 	"net"
@@ -576,59 +573,6 @@ func (a Access) Allows(client string) bool {
 	}
 
 	return false
-}
-
-// Service icon limits. Icons are base64 PNGs that the server copies into the
-// topology it broadcasts to every client, where the GUI hands them to an
-// image decoder. The dimensions (not just the encoded size) are bounded so a
-// tiny compressed image cannot expand into gigabytes of pixel memory on every
-// connected client.
-const (
-	// MaxIconDimension is the largest accepted icon width or height.
-	MaxIconDimension = 512
-	// MaxIconPixels bounds width*height in addition to the per-dimension cap.
-	MaxIconPixels = MaxIconDimension * MaxIconDimension
-	// MaxIconBytes bounds the base64 icon payload per service (256 KiB).
-	MaxIconBytes = 256 << 10
-)
-
-// ValidateIcon checks that a base64 service icon is a PNG within the size and
-// dimension limits. An empty icon is valid (icons are optional). It is
-// exported so announced services are checked with the same rules as
-// configured ones.
-func ValidateIcon(b64 string) error {
-	if b64 == "" {
-		return nil
-	}
-
-	if len(b64) > MaxIconBytes {
-		return fmt.Errorf("icon too large (%d > %d bytes)", len(b64), MaxIconBytes)
-	}
-
-	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
-
-	if err != nil {
-		return fmt.Errorf("icon is not valid base64: %w", err)
-	}
-
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-
-	if err != nil {
-		return fmt.Errorf("icon is not a valid PNG: %w", err)
-	}
-
-	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return fmt.Errorf("icon has invalid dimensions %dx%d", cfg.Width, cfg.Height)
-	}
-
-	// Check the dimensions before multiplying so the product cannot overflow.
-	if cfg.Width > MaxIconDimension || cfg.Height > MaxIconDimension ||
-		cfg.Width*cfg.Height > MaxIconPixels {
-		return fmt.Errorf("icon dimensions %dx%d exceed the %dx%d limit",
-			cfg.Width, cfg.Height, MaxIconDimension, MaxIconDimension)
-	}
-
-	return nil
 }
 
 // Service sound limits. Sounds are base64 WAV/OGG/MP3 payloads used as the

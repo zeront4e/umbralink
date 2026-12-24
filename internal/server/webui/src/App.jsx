@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { getJoinRequests, getStatus } from './api.js';
+import { getJoinRequests, getServiceRequests, getStatus } from './api.js';
 import { copyText, DialogProvider, ToastProvider, useDialogs, useToast } from './dialogs.jsx';
 import { useConfigDraft } from './useConfigDraft.js';
 import { Icon } from './ui.jsx';
@@ -40,6 +40,8 @@ function Application() {
   var [status, setStatus] = useState(null);
   var [joinRequests, setJoinRequests] = useState([]);
   var [joinSeen, setJoinSeen] = useState(0);
+  var [serviceRequests, setServiceRequests] = useState([]);
+  var [serviceSeen, setServiceSeen] = useState(0);
 
   var refreshStatus = useCallback(function () {
     return getStatus().then(function (res) {
@@ -58,21 +60,35 @@ function Application() {
     }).catch(function () {});
   }, []);
 
+  var refreshServiceRequests = useCallback(function () {
+    return getServiceRequests().then(function (res) {
+      if (!res.ok || !res.data) return;
+      var reqs = res.data['service-requests'] || [];
+      setServiceRequests(reqs);
+      if (tabRef.current === 'services') setServiceSeen(reqs.length);
+      return reqs;
+    }).catch(function () {});
+  }, []);
+
   useEffect(function () {
     refreshStatus();
     refreshJoinRequests();
+    refreshServiceRequests();
     var s = setInterval(refreshStatus, 3000);
     var j = setInterval(refreshJoinRequests, 5000);
-    return function () { clearInterval(s); clearInterval(j); };
-  }, [refreshStatus, refreshJoinRequests]);
+    var r = setInterval(refreshServiceRequests, 5000);
+    return function () { clearInterval(s); clearInterval(j); clearInterval(r); };
+  }, [refreshStatus, refreshJoinRequests, refreshServiceRequests]);
 
   useEffect(function () {
     if (tab === 'joins') setJoinSeen(joinRequests.length);
-  }, [tab, joinRequests.length]);
+    if (tab === 'services') setServiceSeen(serviceRequests.length);
+  }, [tab, joinRequests.length, serviceRequests.length]);
 
   function setTab(next) {
     setTabState(next);
     if (next === 'joins') setJoinSeen(joinRequests.length);
+    if (next === 'services') setServiceSeen(serviceRequests.length);
   }
 
   function toggleMode() {
@@ -122,6 +138,10 @@ function Application() {
   var joinIsNew = joinCount > joinSeen;
   var joinLabel = joinIsNew ? 'New join request' : 'Join request';
   if (joinCount !== 1) joinLabel += 's';
+  var serviceReqCount = serviceRequests.length;
+  var serviceReqIsNew = serviceReqCount > serviceSeen;
+  var serviceReqLabel = serviceReqIsNew ? 'New service request' : 'Service request';
+  if (serviceReqCount !== 1) serviceReqLabel += 's';
 
   return (
     <>
@@ -150,6 +170,12 @@ function Application() {
               {joinLabel} <span className="cnt">{joinCount}</span>
             </button>
           )}
+          {serviceReqCount > 0 && (
+            <button type="button" className={'join-alert' + (serviceReqIsNew ? ' new' : '')}
+              title="View pending service configuration requests" onClick={function () { setTab('services'); }}>
+              {serviceReqLabel} <span className="cnt">{serviceReqCount}</span>
+            </button>
+          )}
           <button type="button" className="mode-toggle" title="Toggle dark / light mode" onClick={toggleMode}>
             <Icon name={mode === 'light' ? 'sun' : 'moon'} /> {mode === 'light' ? 'Light' : 'Dark'}
           </button>
@@ -163,6 +189,7 @@ function Application() {
               aria-current={tab === t.id ? 'page' : undefined} onClick={function () { setTab(t.id); }}>
               <Icon name={t.icon} /> {t.label}
               {t.id === 'joins' && joinCount > 0 && <span className="badge">{joinCount}</span>}
+              {t.id === 'services' && serviceReqCount > 0 && <span className="badge">{serviceReqCount}</span>}
             </button>
           );
         })}
@@ -208,6 +235,8 @@ function Application() {
             <ServicesPage active={tab === 'services'} cfg={draft.cfg}
               updateConfig={draft.updateConfig} onSave={handleSave} canSave={draft.canSave}
               saving={draft.saving} status={draft.status}
+              serviceRequests={serviceRequests} refreshServiceRequests={refreshServiceRequests}
+              loadConfig={draft.loadConfig}
               onGoClients={function () { setTab('clients'); }} />
             <LogsPage active={tab === 'logs'} />
             <HttpApiPage active={tab === 'http-api'} />

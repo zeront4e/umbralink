@@ -47,20 +47,20 @@ func servicesFor(peer string, cfg *config.File, announced []protocol.Service) []
 		prev, exists := byName[svc.Name]
 
 		if exists {
-			// An announcement overrides the configured metadata, but a bare
-			// client announcement (no icon/description/ports) must not wipe
-			// metadata configured on the server (for example the service
-			// icon uploaded in the server UI).
+			// The configured service's port list is authoritative: an
+			// announcement must not be able to add or replace ports that the
+			// server administrator did not configure. Descriptive metadata
+			// may still refresh from an announcement, but a bare announcement
+			// (no icon/description) must not wipe metadata configured on the
+			// server (for example the service icon uploaded in the server UI).
+			svc.Ports = prev.Ports
+
 			if svc.Icon == "" {
 				svc.Icon = prev.Icon
 			}
 
 			if svc.Description == "" {
 				svc.Description = prev.Description
-			}
-
-			if len(svc.Ports) == 0 {
-				svc.Ports = prev.Ports
 			}
 		} else {
 			order = append(order, svc.Name)
@@ -125,11 +125,12 @@ const (
 	// maxAnnouncedPorts bounds the ports per announced service.
 	maxAnnouncedPorts = 32
 	// maxAnnouncedIconBytes bounds the base64 icon payload per service
-	// (256 KiB) so a single client cannot push megabytes into every topology.
-	maxAnnouncedIconBytes = 256 << 10
+	// (1.5 MiB, same as config.MaxIconBytes) so a single client cannot push
+	// unbounded data into every topology.
+	maxAnnouncedIconBytes = config.MaxIconBytes
 	// maxAnnouncedTotalIconBytes bounds all icons of one announcement
-	// together (1 MiB), keeping a single client from filling the frame.
-	maxAnnouncedTotalIconBytes = 1 << 20
+	// together (6 MiB), keeping a single client from filling the frame.
+	maxAnnouncedTotalIconBytes = 6 << 20
 	// maxAnnouncedDescription bounds the human-readable description length.
 	maxAnnouncedDescription = 256
 	// maxFleetIconBytes bounds the announced icons across ALL clients
@@ -190,20 +191,57 @@ func validateAnnounce(owner string, services []protocol.Service) error {
 			return fmt.Errorf("service %q: too many ports (%d > %d)", svc.Name, len(svc.Ports), maxAnnouncedPorts)
 		}
 
+		portSeen := make(map[string]bool, len(svc.Ports))
+
 		for _, p := range svc.Ports {
 			if p.Port < 1 || p.Port > 65535 {
 				return fmt.Errorf("service %q: invalid port %d", svc.Name, p.Port)
 			}
 
-			switch strings.ToLower(strings.TrimSpace(p.Protocol)) {
+			proto := strings.ToLower(strings.TrimSpace(p.Protocol))
+
+			switch proto {
 			case "tcp", "udp":
 			default:
 				return fmt.Errorf("service %q: invalid protocol %q (want tcp or udp)", svc.Name, p.Protocol)
 			}
+
+			key := fmt.Sprintf("%d/%s", p.Port, proto)
+
+			if portSeen[key] {
+				return fmt.Errorf("service %q: duplicate port %s", svc.Name, key)
+			}
+
+			portSeen[key] = true
 		}
 	}
 
 	return nil
+}
+
+// normalizeAnnounceIcons decodes and normalizes announced icons to <=512px
+// PNGs within the icon limits before validation/storage/forwarding.
+func normalizeAnnounceIcons(services []protocol.Service) ([]protocol.Service, error) {
+	out := make([]protocol.Service, len(services))
+
+	copy(out, services)
+
+	for i := range out {
+		if strings.TrimSpace(out[i].Icon) == "" {
+			out[i].Icon = ""
+			continue
+		}
+
+		norm, err := config.NormalizeIconBase64(out[i].Icon)
+
+		if err != nil {
+			return nil, fmt.Errorf("service %q: %w", out[i].Name, err)
+		}
+
+		out[i].Icon = norm
+	}
+
+	return out, nil
 }
 
 // fitsFleetIconBudgetLocked reports whether accepting the client's new

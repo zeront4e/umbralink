@@ -43,7 +43,6 @@ export async function saveStructuredConfig(revision, config) {
 }
 
 export async function validateStructuredConfig(config, signal) {
-  var headers = {};
   if (signal) {
     var res = await fetch('/api/config/validate', {
       method: 'POST',
@@ -83,6 +82,17 @@ export async function joinRequestAction(action, fingerprint, ip) {
   return request('/api/join-requests/' + action, {
     method: 'POST',
     body: { fingerprint: fingerprint, ip: ip || '' },
+  });
+}
+
+export async function getServiceRequests() {
+  return request('/api/service-requests');
+}
+
+export async function serviceRequestAction(action, owner, service) {
+  return request('/api/service-requests/' + action, {
+    method: 'POST',
+    body: { owner: owner, service: service },
   });
 }
 

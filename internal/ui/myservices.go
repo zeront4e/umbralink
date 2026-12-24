@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,8 +12,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/zeront4e/umbralink/internal/config"
 	"github.com/zeront4e/umbralink/internal/protocol"
 )
 
@@ -27,6 +30,11 @@ func (a *App) buildMyServicesTab() {
 	body, scroll := marginsScroll(a.myServicesBody)
 	a.myServicesScroll = scroll
 
+	a.announceBtn = widget.NewButtonWithIcon("Announce services", laPlayIcon(), func() {
+		a.announceMyServices()
+	})
+	a.announceBtn.Disable()
+
 	a.myServicesTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
 			widget.NewLabelWithStyle("My services", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -34,6 +42,7 @@ func (a *App) buildMyServicesTab() {
 			widget.NewButtonWithIcon("Add my service", laPlusIcon(), func() {
 				a.showMyServiceDialog(nil)
 			}),
+			a.announceBtn,
 			widget.NewSeparator(),
 		)),
 		nil, nil, nil,
@@ -63,6 +72,14 @@ func (a *App) buildMyServicesList() {
 	}
 
 	a.mu.Unlock()
+
+	if a.announceBtn != nil {
+		if len(svcs) == 0 || self == "" {
+			a.announceBtn.Disable()
+		} else {
+			a.announceBtn.Enable()
+		}
+	}
 
 	a.renderMyServicesList(svcs, self, svcStatus)
 }
@@ -94,7 +111,20 @@ func (a *App) renderMyServicesList(svcs []protocol.Service, self string, svcStat
 		// left ghost pixels on Android.
 		body.Objects = nil
 		body.Refresh()
+
+		if a.announceBtn != nil {
+			a.announceBtn.Disable()
+		}
+
 		return
+	}
+
+	if a.announceBtn != nil {
+		if self == "" {
+			a.announceBtn.Disable()
+		} else {
+			a.announceBtn.Enable()
+		}
 	}
 
 	body.Objects = nil
@@ -135,6 +165,7 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 		statusKey = self + "/" + svc.Name
 	}
 	objects = append(objects, serviceStatusLabel(statusKey, svcStatus))
+	objects = append(objects, a.serverConfigStatusLabel(svc.Name))
 
 	if svc.HTTP {
 		// Own services are reached locally (this client binds no
@@ -171,6 +202,50 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 	}
 
 	return container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(right...)), content)
+}
+
+// serverConfigStatusLabel renders the server-reported configuration state for
+// one of this client's own services.
+func (a *App) serverConfigStatusLabel(name string) *widget.Label {
+	a.mu.Lock()
+	supported := a.serverConfigStatusSupport || a.serviceConfigStatusKnown
+	known := a.serviceConfigStatusKnown
+	state, ok := a.serviceConfigStates[name]
+	a.mu.Unlock()
+
+	text := "Server: status unavailable"
+	importance := widget.MediumImportance
+
+	if supported {
+		if !known {
+			text = "Server: awaiting status"
+		} else if !ok {
+			text = "Server: not configured"
+		} else {
+			switch state.State {
+			case protocol.ServiceConfigAllowed:
+				text = "Server: allowed"
+				importance = widget.SuccessImportance
+			case protocol.ServiceConfigPending:
+				text = "Server: pending approval"
+				importance = widget.WarningImportance
+			case protocol.ServiceConfigConflict:
+				text = "Server: conflict"
+				if state.Detail != "" {
+					text += " - " + state.Detail
+				}
+				importance = widget.DangerImportance
+			case protocol.ServiceConfigNotConfigured:
+				text = "Server: not configured (use Announce services to request it again)"
+				importance = widget.WarningImportance
+			}
+		}
+	}
+
+	l := wrappingLabel(text)
+	l.Importance = importance
+
+	return l
 }
 
 func (a *App) removeMyService(name string) {
@@ -249,6 +324,43 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 		httpCheck.SetChecked(existing.HTTP)
 	}
 
+	icon := ""
+
+	if existing != nil {
+		icon = existing.Icon
+	}
+
+	iconLabel := widget.NewLabel(iconDesc(icon))
+	iconChoose := widget.NewButtonWithIcon("Choose icon…", laImageIcon(), func() {
+		pickServiceIconFile(a.win, func(path string, err error) {
+			if err != nil || path == "" {
+				return
+			}
+
+			data, err := readIconFile(path)
+
+			if err != nil {
+				showErrorModal(a.win, "Service icon", "Could not read image: "+err.Error(), nil)
+				return
+			}
+
+			pngData, err := config.NormalizeIcon(data)
+
+			if err != nil {
+				showErrorModal(a.win, "Service icon", "Invalid image: "+err.Error(), nil)
+				return
+			}
+
+			icon = base64.StdEncoding.EncodeToString(pngData)
+			iconLabel.SetText("set (from " + baseName(path) + ")")
+		})
+	})
+	iconClear := widget.NewButton("Clear", func() {
+		icon = ""
+		iconLabel.SetText(iconDesc(""))
+	})
+	iconRow := container.NewHBox(iconChoose, iconClear, iconLabel)
+
 	return showFormDialog(a.win, title, "Save", "Cancel",
 		[]*widget.FormItem{
 			{Text: "Name", Widget: nameEntry, Required: true,
@@ -262,6 +374,8 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 			// Marks the service as a web (HTTP) service: the services view
 			// then offers a button that opens it in the OS's default browser.
 			{Text: "", Widget: httpCheck},
+			{Text: "Icon", Widget: iconRow,
+				HintText: "optional; auto-scaled to 512×512"},
 		},
 		func(confirmed bool) {
 			if !confirmed {
@@ -282,6 +396,7 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 			svc := protocol.Service{
 				Name:        name,
 				Description: strings.TrimSpace(descEntry.Text),
+				Icon:        icon,
 				HTTP:        httpCheck.Checked,
 				Ports:       ports,
 			}
@@ -320,4 +435,28 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 // services (reached locally at 127.0.0.1).
 func localServiceURL(svc protocol.Service) string {
 	return "http://127.0.0.1:" + strconv.Itoa(serviceBrowserPort(svc)) + "/"
+}
+
+// pickServiceIconFile opens a file picker for a suggested service icon.
+func pickServiceIconFile(win fyne.Window, cb func(path string, err error)) {
+	d := dialog.NewFileOpen(func(rc fyne.URIReadCloser, err error) {
+		if err != nil {
+			cb("", err)
+			return
+		}
+
+		if rc == nil {
+			cb("", nil)
+			return
+		}
+
+		path := rc.URI().Path()
+		_ = rc.Close()
+		cb(path, nil)
+	}, win)
+
+	d.SetFilter(storage.NewExtensionFileFilter([]string{".png", ".jpg", ".jpeg", ".gif", ".webp"}))
+	d.SetTitleText("Choose a service icon image")
+	d.Show()
+	sizeFilePicker(d, win)
 }

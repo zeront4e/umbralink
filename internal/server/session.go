@@ -86,6 +86,11 @@ type session struct {
 	// before the session is published in Server.state.live.
 	serviceNotifications bool
 
+	// serviceConfigRequests records that the client advertised the
+	// service-config-requests capability in its Hello (it understands
+	// TypeServiceConfigStatus).
+	serviceConfigRequests bool
+
 	log *log.Logger
 }
 
@@ -197,19 +202,24 @@ func (s *Server) handshake(sess *session, remote string, isJoinPath bool) (*clie
 	sess.log.Printf("hello from client: app=%s version=%s", sanitizeLog(hello.AppName, 128), sanitizeLog(hello.Version, 128))
 
 	for _, capability := range hello.Capabilities {
-		if capability == protocol.CapabilityServiceNotification {
+		switch capability {
+		case protocol.CapabilityServiceNotification:
 			sess.serviceNotifications = true
-			break
+		case protocol.CapabilityServiceConfigRequests:
+			sess.serviceConfigRequests = true
 		}
 	}
 
 	nonce := makeNonce()
 
 	ack, _ := protocol.EncodeJSON(&protocol.Hello{
-		AppName:      version.Name,
-		Version:      version.Version,
-		Nonce:        nonce,
-		Capabilities: []string{protocol.CapabilityServiceNotification},
+		AppName: version.Name,
+		Version: version.Version,
+		Nonce:   nonce,
+		Capabilities: []string{
+			protocol.CapabilityServiceNotification,
+			protocol.CapabilityServiceConfigRequests,
+		},
 	})
 
 	if err := sess.send(protocol.TypeHelloAck, ack); err != nil {
@@ -419,14 +429,24 @@ func (s *Server) controlLoop(sess *session) {
 				sess.sendErr("malformed service announce")
 				continue
 			}
-			if err := validateAnnounce(sess.name, ann.Services); err != nil {
+
+			normalized, err := normalizeAnnounceIcons(ann.Services)
+
+			if err != nil {
 				msg := sanitizeLog(err.Error(), 512)
 				sess.log.Printf("rejected service announcement from %s: %s", sess.name, msg)
 				sess.sendErr("invalid service announcement: " + msg)
 				continue
 			}
 
-			if !s.setAnnounced(sess, ann.Services) {
+			if err := validateAnnounce(sess.name, normalized); err != nil {
+				msg := sanitizeLog(err.Error(), 512)
+				sess.log.Printf("rejected service announcement from %s: %s", sess.name, msg)
+				sess.sendErr("invalid service announcement: " + msg)
+				continue
+			}
+
+			if !s.setAnnounced(sess, normalized) {
 				// The per-client cap keeps one client in check; the fleet
 				// cap keeps a fleet of cooperating clients from inflating
 				// every topology broadcast (and the memory behind it).
@@ -434,6 +454,9 @@ func (s *Server) controlLoop(sess *session) {
 				sess.sendErr("invalid service announcement: fleet icon budget exceeded")
 				continue
 			}
+
+			s.syncServiceRequests(sess.name, normalized)
+			s.sendServiceConfigStatusToOwner(sess.name)
 		case protocol.TypeServiceStatus:
 			var st protocol.ServiceStatus
 			if err := protocol.DecodeJSON(env.Data, &st); err == nil {

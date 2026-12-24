@@ -303,6 +303,9 @@ func (s *Server) startWebUI() {
 	mux.HandleFunc("/api/join-requests", s.handleWebUIJoinRequests)
 	mux.HandleFunc("/api/join-requests/approve", s.handleWebUIJoinApprove)
 	mux.HandleFunc("/api/join-requests/reject", s.handleWebUIJoinReject)
+	mux.HandleFunc("/api/service-requests", s.handleWebUIServiceRequests)
+	mux.HandleFunc("/api/service-requests/accept", s.handleWebUIServiceAccept)
+	mux.HandleFunc("/api/service-requests/reject", s.handleWebUIServiceReject)
 
 	s.webui = &webUI{
 		ln:      ln,

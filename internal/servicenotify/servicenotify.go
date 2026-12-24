@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zeront4e/umbralink/internal/config"
 	"github.com/zeront4e/umbralink/internal/notify"
 	"github.com/zeront4e/umbralink/internal/protocol"
 )
@@ -161,10 +162,15 @@ func (m *Manager) Handle(n protocol.ServiceNotification) {
 
 		if err != nil {
 			m.logger.Printf("service notification from %s: invalid icon encoding: %v", key, err)
-		} else if err := notify.ValidateIconPNG(data); err != nil {
-			m.logger.Printf("service notification from %s: ignoring invalid service icon: %v", key, err)
-		} else {
+		} else if vErr := notify.ValidateIconPNG(data); vErr == nil {
 			iconPNG = data
+		} else if small, downErr := config.DownscalePNG(data, notify.MaxIconBytes); downErr == nil &&
+			notify.ValidateIconPNG(small) == nil {
+			// Service icons can be larger than the OS notification icon
+			// limit; downscale a valid PNG rather than dropping the icon.
+			iconPNG = small
+		} else {
+			m.logger.Printf("service notification from %s: ignoring invalid service icon: %v", key, vErr)
 		}
 	}
 

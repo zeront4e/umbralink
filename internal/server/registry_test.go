@@ -122,9 +122,10 @@ func TestValidateAnnounceRejectsIconBombs(t *testing.T) {
 // announcement together. Each icon stays under the per-icon cap but the sum
 // exceeds the announcement budget.
 func TestValidateAnnounceRejectsTotalIconBytes(t *testing.T) {
-	// ~200 KiB base64 per icon; DecodeConfig stops after IHDR, so trailing
-	// bytes pad the payload while keeping the header valid.
-	pad := bytes.Repeat([]byte{0}, 150<<10)
+	// ~1.2 MiB base64 per icon (under the 1.5 MiB per-icon cap); DecodeConfig
+	// stops after IHDR, so trailing bytes pad the payload while keeping the
+	// header valid. Six of them exceed the 6 MiB announcement budget.
+	pad := bytes.Repeat([]byte{0}, 900<<10)
 	icon := base64.StdEncoding.EncodeToString(append(pngTestHeader(8, 8), pad...))
 
 	var services []protocol.Service
@@ -158,6 +159,9 @@ func TestValidateAnnounceRejectsBadFields(t *testing.T) {
 		{"port zero", func(s *protocol.Service) { s.Ports[0].Port = 0 }, "invalid port"},
 		{"port too large", func(s *protocol.Service) { s.Ports[0].Port = 70000 }, "invalid port"},
 		{"bad protocol", func(s *protocol.Service) { s.Ports[0].Protocol = "sctp" }, "invalid protocol"},
+		{"duplicate port", func(s *protocol.Service) {
+			s.Ports = append(s.Ports, protocol.ServicePort{Port: 80, Protocol: "TCP"})
+		}, "duplicate port"},
 	}
 
 	for _, tc := range cases {
@@ -219,5 +223,14 @@ func TestServicesForAnnouncedInheritsConfiguredMetadata(t *testing.T) {
 
 	if svcs[0].Icon != "client-icon" {
 		t.Fatalf("announced icon did not override: %+v", svcs[0])
+	}
+
+	// Configured ports are authoritative: an announcement must not add or
+	// change the ports of a configured service.
+	announced[0].Ports = []protocol.ServicePort{{Port: 4202, Protocol: "tcp"}}
+	svcs = servicesFor("alice", cfg, announced)
+
+	if len(svcs[0].Ports) != 1 || svcs[0].Ports[0].Port != 4201 {
+		t.Fatalf("announced ports overrode configured ports: %+v", svcs[0].Ports)
 	}
 }

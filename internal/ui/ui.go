@@ -156,6 +156,11 @@ type App struct {
 	status     client.Status
 	// svcStatus maps "peer/service" to the last known reachability report.
 	svcStatus map[string]bool
+	// serviceConfigStates maps this client's own service name to the server's
+	// reported configuration state (allowed/pending/conflict/not-configured).
+	serviceConfigStates       map[string]protocol.ServiceConfigState
+	serviceConfigStatusKnown  bool
+	serverConfigStatusSupport bool
 
 	// identity caches the unlocked keypair so a lost session can be
 	// re-established without asking for the passphrase again. Memory only: a
@@ -263,6 +268,7 @@ type App struct {
 	servicesScroll    *container.Scroll
 	myServicesBody    *fyne.Container
 	myServicesScroll  *container.Scroll
+	announceBtn       *widget.Button
 	identityBody      *fyne.Container
 	identityScroll    *container.Scroll
 }
@@ -1260,6 +1266,9 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 	mySvcs := a.mySvcs
 	requireVerified := a.requireVerified
 	trust := a.trust
+	a.serviceConfigStates = nil
+	a.serviceConfigStatusKnown = false
+	a.serverConfigStatusSupport = false
 	// A reconnect may run while the app is backgrounded, so the session is
 	// created with the idle cutoff already active in that state.
 	idle := a.clientIdleTimeoutLocked()
@@ -1344,6 +1353,31 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 			OnServiceNotification: func(n protocol.ServiceNotification) {
 				a.handleServiceNotification(n)
 			},
+			OnServiceConfigStatus: func(st protocol.ServiceConfigStatus) {
+				a.mu.Lock()
+
+				if a.sessionGen != gen || (a.cl != nil && a.cl != cl) || (a.cl == nil && a.activeDial != cl) {
+					a.mu.Unlock()
+
+					return
+				}
+
+				states := make(map[string]protocol.ServiceConfigState, len(st.Services))
+
+				for _, s := range st.Services {
+					states[s.Name] = s
+				}
+
+				a.serviceConfigStates = states
+				a.serviceConfigStatusKnown = true
+				a.serverConfigStatusSupport = true
+
+				a.mu.Unlock()
+				fyne.Do(func() {
+					a.buildMyServicesList()
+					a.updateStatusBar()
+				})
+			},
 		},
 	})
 
@@ -1366,6 +1400,22 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 
 		return nil, err
 	}
+
+	support := cl.ServerSupportsServiceConfigRequests()
+
+	a.mu.Lock()
+
+	if a.sessionGen == gen {
+		a.serverConfigStatusSupport = support
+
+		if !support {
+			a.serviceConfigStates = nil
+			a.serviceConfigStatusKnown = false
+		}
+	}
+
+	a.mu.Unlock()
+	fyne.Do(a.buildMyServicesList)
 
 	return cl, nil
 }
@@ -1434,6 +1484,9 @@ func (a *App) stopSession() {
 	a.userDisconnected = true
 	a.lastStopIdle = false
 	a.svcStatus = make(map[string]bool)
+	a.serviceConfigStates = nil
+	a.serviceConfigStatusKnown = false
+	a.serverConfigStatusSupport = false
 	a.activeDial = nil
 	// Invalidate any in-flight keeper callback.
 	a.sessionGen++

@@ -99,6 +99,9 @@ type Callbacks struct {
 	// its own goroutine so it may show the notification without blocking the
 	// control stream.
 	OnServiceNotification func(protocol.ServiceNotification)
+	// OnServiceConfigStatus is called with the server's view of this client's
+	// announced services (allowed/pending/conflict/not-configured).
+	OnServiceConfigStatus func(protocol.ServiceConfigStatus)
 	// OnStatus is called on connection-state and latency changes.
 	OnStatus func(Status)
 	// OnClose is called exactly once when the session ends (nil for a clean
@@ -190,6 +193,10 @@ type Client struct {
 	notifyMu             sync.Mutex
 	pendingNotifications map[string]chan protocol.ServiceNotificationResult
 	serverNotifications  atomic.Bool
+	serverConfigRequests atomic.Bool
+
+	configStatusMu sync.RWMutex
+	configStatus   protocol.ServiceConfigStatus
 
 	// serverName is the server's own peer name, learned from the
 	// TLS-authenticated AuthResult (see protocol.AuthResult.ServerName). It is
@@ -412,12 +419,16 @@ func (c *Client) Connect(ctx context.Context) error {
 	nonce := makeNonce()
 
 	c.serverNotifications.Store(false)
+	c.serverConfigRequests.Store(false)
 
 	hello, _ := protocol.EncodeJSON(&protocol.Hello{
-		AppName:      version.Name,
-		Version:      version.Version,
-		Nonce:        nonce,
-		Capabilities: []string{protocol.CapabilityServiceNotification},
+		AppName: version.Name,
+		Version: version.Version,
+		Nonce:   nonce,
+		Capabilities: []string{
+			protocol.CapabilityServiceNotification,
+			protocol.CapabilityServiceConfigRequests,
+		},
 	})
 
 	if err := protocol.Encode(str, protocol.TypeHello, hello); err != nil {
@@ -444,9 +455,11 @@ func (c *Client) Connect(ctx context.Context) error {
 	}
 
 	for _, capability := range ack.Capabilities {
-		if capability == protocol.CapabilityServiceNotification {
+		switch capability {
+		case protocol.CapabilityServiceNotification:
 			c.serverNotifications.Store(true)
-			break
+		case protocol.CapabilityServiceConfigRequests:
+			c.serverConfigRequests.Store(true)
 		}
 	}
 
@@ -579,6 +592,21 @@ func (c *Client) exposedService(proto byte, port int) bool {
 	}
 
 	return false
+}
+
+// ServerSupportsServiceConfigRequests reports whether the connected server
+// advertised the service-config-requests capability in HelloAck.
+func (c *Client) ServerSupportsServiceConfigRequests() bool {
+	return c.serverConfigRequests.Load()
+}
+
+// ServiceConfigStatus returns the latest server-reported configuration status
+// for this client's announced services.
+func (c *Client) ServiceConfigStatus() protocol.ServiceConfigStatus {
+	c.configStatusMu.RLock()
+	defer c.configStatusMu.RUnlock()
+
+	return c.configStatus
 }
 
 // SendServiceAnnounce publishes the services this client exposes.
@@ -932,6 +960,19 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 				}
 			} else {
 				c.log.Printf("decode service notification: %v", err)
+			}
+		case protocol.TypeServiceConfigStatus:
+			var status protocol.ServiceConfigStatus
+			if err := protocol.DecodeJSON(env.Data, &status); err == nil {
+				c.configStatusMu.Lock()
+				c.configStatus = status
+				c.configStatusMu.Unlock()
+
+				if cb := c.opts.Callbacks.OnServiceConfigStatus; cb != nil {
+					go cb(status)
+				}
+			} else {
+				c.log.Printf("decode service config status: %v", err)
 			}
 		case protocol.TypePong:
 			c.handlePong(env.Data)

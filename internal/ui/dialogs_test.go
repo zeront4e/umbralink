@@ -376,8 +376,8 @@ func TestServiceDialogValidation(t *testing.T) {
 
 	form := findDialogForm(a.win)
 
-	if form == nil || len(form.Items) != 4 {
-		t.Fatalf("dialog form items = %v, want 4", form)
+	if form == nil || len(form.Items) != 5 {
+		t.Fatalf("dialog form items = %v, want 5", form)
 	}
 
 	name := formEntry(form.Items[0].Widget)

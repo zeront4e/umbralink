@@ -169,7 +169,10 @@ services:
   - name: web
     owner: server
     description: "Server-hosted web app (listens on 127.0.0.1:80)"
-    # Optional icon: base64-encoded PNG, shown in the GUI next to the name.
+    # Optional icon: base64-encoded PNG (at most 512x512 pixels and 1.5 MiB
+    # base64) shown in the GUI next to the name. Icon uploads in the server UI
+    # and the client accept PNG/JPEG/GIF/WebP up to 1.5 MiB and are
+    # automatically scaled down to fit 512x512.
     icon: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
     # Optional notification sound for service notifications (base64 WAV, OGG
     # Vorbis or MP3; up to 15 seconds, 2 MiB decoded). Shown as the service

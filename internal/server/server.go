@@ -92,6 +92,10 @@ type Server struct {
 	// to join-requests.json next to the config file when ConfigPath is set).
 	joinStore *joinStore
 
+	// serviceRequests records announced services that are not yet configured
+	// (persisted to service-requests.json next to the config file).
+	serviceRequests *serviceRequestStore
+
 	// pairings bounds client-to-client pairing streams (see pairing.go).
 	pairings *pairingLimiter
 
@@ -249,6 +253,14 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s.joinStore = newJoinStoreWith(joinPath, s.log, s.opts.Cfg.Server.EffectiveJoinRequestExpiry())
+
+	reqPath := ""
+
+	if opts.ConfigPath != "" {
+		reqPath = filepath.Join(filepath.Dir(opts.ConfigPath), ServiceRequestFileName)
+	}
+
+	s.serviceRequests = newServiceRequestStore(reqPath, s.log)
 
 	return s, nil
 }
@@ -554,6 +566,10 @@ func (s *Server) close() {
 		s.joinStore.Close() // flush any debounced pending join requests
 	}
 
+	if s.serviceRequests != nil {
+		s.serviceRequests.Close() // flush pending service configuration requests
+	}
+
 	if s.httpAPI != nil {
 		s.httpAPI.Close()
 	}
@@ -759,7 +775,12 @@ func (s *Server) reload() {
 
 	s.warnLegacyKeyTimestamps(newCfg)
 
+	if s.serviceRequests != nil {
+		s.serviceRequests.RemoveSatisfied(newCfg)
+	}
+
 	s.broadcastTopology()
+	s.broadcastServiceConfigStatus()
 }
 
 // handleSession runs the full umbralink protocol for one WebTransport session.

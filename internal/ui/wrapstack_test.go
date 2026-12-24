@@ -4,6 +4,8 @@ package ui
 
 import (
 	"image/color"
+	"io"
+	"log"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -13,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/zeront4e/umbralink/internal/client"
+	"github.com/zeront4e/umbralink/internal/protocol"
 )
 
 // TestWrapStackMeasuresAfterWidth proves the stack gives wrapping labels the
@@ -161,6 +164,72 @@ func TestMyServicesTabUsesSingleScroll(t *testing.T) {
 
 	if scrollCount != 1 {
 		t.Fatalf("my-services scroll appears %d times in the tab tree, want 1", scrollCount)
+	}
+}
+
+// TestMyServicesAnnounceButtonRequiresServices guards the announce button
+// being enabled with an empty service list (and while disconnected).
+func TestMyServicesAnnounceButtonRequiresServices(t *testing.T) {
+	a := newTestApp(t)
+	a.buildMyServicesTab()
+
+	if a.announceBtn == nil || !a.announceBtn.Disabled() {
+		t.Fatal("announce button enabled with no services")
+	}
+
+	a.mySvcs = []protocol.Service{{Name: "web", Ports: []protocol.ServicePort{{Port: 8080, Protocol: "tcp"}}}}
+	a.buildMyServicesList()
+
+	if !a.announceBtn.Disabled() {
+		t.Fatal("announce button enabled while disconnected")
+	}
+
+	a.cl = client.New(client.Options{
+		Host:     "127.0.0.1",
+		Identity: &client.Identity{Name: "alice"},
+		Logger:   log.New(io.Discard, "", 0),
+	})
+	a.buildMyServicesList()
+
+	if a.announceBtn.Disabled() {
+		t.Fatal("announce button disabled with a service while connected")
+	}
+
+	a.mySvcs = nil
+	a.buildMyServicesList()
+
+	if !a.announceBtn.Disabled() {
+		t.Fatal("announce button enabled after services were removed")
+	}
+}
+
+func TestMyServicesServerStatusLabel(t *testing.T) {
+	a := newTestApp(t)
+
+	a.serverConfigStatusSupport = false
+	a.serviceConfigStatusKnown = false
+
+	if got := a.serverConfigStatusLabel("web").Text; got != "Server: status unavailable" {
+		t.Fatalf("unavailable status = %q", got)
+	}
+
+	a.serverConfigStatusSupport = true
+	a.serviceConfigStatusKnown = true
+	a.serviceConfigStates = map[string]protocol.ServiceConfigState{
+		"web":  {Name: "web", State: protocol.ServiceConfigPending},
+		"deny": {Name: "deny", State: protocol.ServiceConfigConflict, Detail: "port 8080/tcp is already assigned"},
+	}
+
+	if got := a.serverConfigStatusLabel("web").Text; got != "Server: pending approval" {
+		t.Fatalf("pending status = %q", got)
+	}
+
+	if got := a.serverConfigStatusLabel("deny").Text; got != "Server: conflict - port 8080/tcp is already assigned" {
+		t.Fatalf("conflict status = %q", got)
+	}
+
+	if got := a.serverConfigStatusLabel("other").Text; got != "Server: not configured" {
+		t.Fatalf("missing status = %q", got)
 	}
 }
 

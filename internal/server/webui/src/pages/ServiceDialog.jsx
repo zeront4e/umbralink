@@ -5,7 +5,8 @@ import {
 import { Callout, Field, Icon, Modal } from '../ui.jsx';
 
 var formSeq = 0;
-var MAX_ICON_BYTES = 256 * 1024;
+var MAX_ICON_SOURCE_BYTES = 1536 * 1024;
+var MAX_ICON_BYTES = 1536 * 1024;
 var MAX_ICON_DIM = 512;
 var MAX_SOUND_BYTES = 2 * 1024 * 1024;
 
@@ -18,23 +19,40 @@ function readFileAsDataURL(file) {
   });
 }
 
-function checkImage(dataUrl) {
+function loadImageFile(file) {
   return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
     var img = new Image();
-    img.onload = function () {
-      if (!img.naturalWidth || !img.naturalHeight) {
-        reject(new Error('The selected file is not a readable PNG image.'));
-        return;
-      }
-      if (img.naturalWidth > MAX_ICON_DIM || img.naturalHeight > MAX_ICON_DIM) {
-        reject(new Error('The icon must be at most ' + MAX_ICON_DIM + '×' + MAX_ICON_DIM + ' pixels.'));
-        return;
-      }
-      resolve();
+    img.onload = function () { resolve({ img: img, url: url }); };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error('The selected file is not a readable image.'));
     };
-    img.onerror = function () { reject(new Error('The selected file is not a valid PNG image.')); };
-    img.src = dataUrl;
+    img.src = url;
   });
+}
+
+// scaleToPNGBase64 draws the image scaled down to fit within
+// MAX_ICON_DIM × MAX_ICON_DIM (aspect ratio preserved) and returns PNG base64.
+function scaleToPNGBase64(img) {
+  var w = img.naturalWidth;
+  var h = img.naturalHeight;
+  if (!w || !h) throw new Error('The selected image has no dimensions.');
+  if (w > 8192 || h > 8192 || w * h > 16 * 1024 * 1024) {
+    throw new Error('The image dimensions are too large to scale safely.');
+  }
+  var scale = Math.min(1, MAX_ICON_DIM / w, MAX_ICON_DIM / h);
+  var nw = Math.max(1, Math.round(w * scale));
+  var nh = Math.max(1, Math.round(h * scale));
+  var canvas = document.createElement('canvas');
+  canvas.width = nw;
+  canvas.height = nh;
+  var ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not prepare the image canvas.');
+  ctx.drawImage(img, 0, 0, nw, nh);
+  var dataUrl = canvas.toDataURL('image/png');
+  var comma = dataUrl.indexOf(',');
+  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
 export function ServiceDialog(props) {
@@ -103,22 +121,25 @@ export function ServiceDialog(props) {
     var file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.type && file.type !== 'image/png') {
-      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'Choose a PNG image.' }); });
+    if (file.type && file.type.indexOf('image/') !== 0) {
+      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'Choose an image (PNG, JPEG, GIF or WebP).' }); });
       return;
     }
-    if (file.size > MAX_ICON_BYTES) {
-      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'The icon file must be 256 KiB or smaller.' }); });
+    if (file.size > MAX_ICON_SOURCE_BYTES) {
+      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'The icon file must be 1.5 MiB or smaller.' }); });
       return;
     }
     setIconBusy(true);
     try {
-      var dataUrl = await readFileAsDataURL(file);
-      await checkImage(dataUrl);
-      var comma = dataUrl.indexOf(',');
-      var b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+      var loaded = await loadImageFile(file);
+      var b64 = '';
+      try {
+        b64 = scaleToPNGBase64(loaded.img);
+      } finally {
+        URL.revokeObjectURL(loaded.url);
+      }
       if (b64.length > MAX_ICON_BYTES) {
-        throw new Error('The icon payload must be 256 KiB or smaller (the base64-encoded PNG).');
+        throw new Error('The scaled icon payload must be 1.5 MiB or smaller (base64-encoded PNG).');
       }
       patch(function (d) { d.icon = b64; });
     } catch (err) {
@@ -364,13 +385,13 @@ export function ServiceDialog(props) {
             {preview
               ? <img className="icon-preview" src={preview} alt="Current service icon" />
               : <span className="icon-placeholder" aria-hidden="true"><Icon name="services" /></span>}
-            <input type="file" accept="image/png" onChange={onIconFile} disabled={iconBusy}
+            <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={onIconFile} disabled={iconBusy}
               aria-label="Upload service icon" />
             <button type="button" className="small" disabled={!draft.icon || iconBusy}
               onClick={function () { patch(function (d) { d.icon = ''; }); }}>Clear</button>
           </div>
-          <div className="hint">PNG, at most 256 KiB (base64 payload) and 512×512 pixels.</div>
-          {iconBusy && <div className="hint">Checking image…</div>}
+          <div className="hint">PNG, JPEG, GIF or WebP up to 1.5 MiB; automatically scaled to 512×512.</div>
+          {iconBusy && <div className="hint">Scaling image…</div>}
           {errors.icon && <div className="field-error" role="alert">{errors.icon}</div>}
         </fieldset>
       </form>
