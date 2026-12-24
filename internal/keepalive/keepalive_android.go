@@ -131,7 +131,7 @@ func RuntimeAvailable() bool {
 // from any goroutine. ErrNoRuntime is returned when the JavaVM could not be
 // located (so the caller may fall back to a portable mechanism);
 // ErrCameraCanceled when the round-trip ended without an image (the user
-// canceled); any other error carries the specific reason (launch failure,
+// canceled). Any other error carries the specific reason (launch failure,
 // timeout).
 func CameraCapture(outPath string, timeout time.Duration) error {
 	mu.Lock()
@@ -167,7 +167,7 @@ func CameraCapture(outPath string, timeout time.Duration) error {
 // OpenURL opens a URL in the default web browser (an ACTION_VIEW intent
 // launched from the app's own context). It is safe from any goroutine.
 // ErrNoRuntime is returned when the JavaVM could not be located (so the
-// caller may fall back to a portable mechanism); any other error carries the
+// caller may fall back to a portable mechanism). Any other error carries the
 // specific reason.
 func OpenURL(url string) error {
 	mu.Lock()

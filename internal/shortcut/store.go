@@ -23,7 +23,7 @@ type Store struct {
 }
 
 // NewStore opens or creates the store at path. The file is created on the
-// first save; a missing file is simply empty.
+// first save. A missing file is simply empty.
 func NewStore(path string) *Store {
 	return &Store{path: path}
 }

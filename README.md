@@ -20,7 +20,7 @@ A small, cross‑platform tunnel built on **WebTransport** (HTTP/3 over QUIC wit
 * 📜 **Flexible TLS** - self‑signed, own cert/key, or in‑process Let's Encrypt (ACME-client) with auto‑renewal
 * 📱 **Android first‑class** - APK, QR‑code import (camera/file/paste), wake‑lock and foreground‑service keep‑alive, automatic reconnect after network drops, and a configurable idle cutoff that releases the connection to save power
 * 🚦 **Access control & status** - per‑service access lists, reachability probes, service icons
-* 🧩 **Native service shortcuts** - launch a service URL (or custom app scheme) from the Linux/Windows menu or an Android home‑screen shortcut; umbralink checks access first and connects when needed
+* 🧩 **Native service shortcuts** - launch a service URL (or custom app scheme) from the Linux/Windows menu or an Android home‑screen shortcut. Umbralink checks access first and connects when needed
 
 # How it works
 

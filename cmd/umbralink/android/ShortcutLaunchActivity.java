@@ -12,7 +12,7 @@ import java.io.FileOutputStream;
  * Entry point of a pinned service shortcut. A launcher starts this exported
  * activity with an explicit intent containing the opaque shortcut id and the
  * client profile path. The activity records the request in the app-private
- * queue and brings the Fyne activity forward; Go consumes the queue once the
+ * queue and brings the Fyne activity forward. Go consumes the queue once the
  * app is running (also when it was already in the background).
  *
  * The activity is exported because launchers run under a different uid. It

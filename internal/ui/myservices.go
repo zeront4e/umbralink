@@ -280,7 +280,7 @@ func (a *App) removeMyService(name string) {
 }
 
 // showMyServiceDialog adds or edits one of this client's services. With
-// existing nil it adds; otherwise it edits that service (its name may be
+// existing nil it adds. Otherwise it edits that service (its name may be
 // changed, which replaces the entry under the new name). The entries validate
 // live: Save stays disabled while any field is invalid, and the offending
 // input shows its error under the entry (red text + border).
@@ -372,7 +372,7 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 			{Text: "Name", Widget: nameEntry, Required: true,
 				HintText: "lowercase letters, digits or dashes"},
 			{Text: "Description", Widget: descEntry,
-				HintText: "optional; up to 256 characters"},
+				HintText: "optional. Up to 256 characters"},
 			{Text: "Ports", Widget: portsEntry, Required: true,
 				// Kept short: a form hint is one non-wrapping canvas.Text, so
 				// it must fit the narrow (phone) dialog width.
@@ -381,7 +381,7 @@ func (a *App) showMyServiceDialog(existing *protocol.Service) *dialog.ConfirmDia
 			// then offers a button that opens it in the OS's default browser.
 			{Text: "", Widget: httpCheck},
 			{Text: "Icon", Widget: iconRow,
-				HintText: "optional; auto-scaled to 512×512"},
+				HintText: "optional. Auto-scaled to 512×512"},
 		},
 		func(confirmed bool) {
 			if !confirmed {

@@ -1,6 +1,6 @@
 # Fyne UI conventions
 
-## Inline values are read-only; editing happens in a modal
+## Inline values are read-only. Editing happens in a modal
 
 Do not place an editable `widget.Entry` directly in a scrolling page or settings
 section. On a phone the on-screen keyboard covers the field and the rest of the

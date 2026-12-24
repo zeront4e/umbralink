@@ -571,7 +571,7 @@ func (a *App) removeShortcut(ref shortcut.ServiceRef) {
 }
 
 func (a *App) removeShortcutConfirmed(rec shortcut.Shortcut) {
-	// Removing the stored configuration is the user's intent; the native
+	// Removing the stored configuration is the user's intent. The native
 	// cleanup is an attempt on top of it. Always drop the record so the
 	// regular Create shortcut action is available again even when a launcher
 	// refuses to remove its copy.
@@ -609,7 +609,7 @@ func (a *App) shortcutRowButtons(ref shortcut.ServiceRef, serviceName, icon, def
 	_, found, _ := a.shortcutRecordFor(ref)
 
 	// A stored shortcut is edited or removed, never silently recreated just
-	// because its native entry disappeared. Removal clears the record; the
+	// because its native entry disappeared. Removal clears the record. The
 	// regular Create shortcut action then installs a fresh native entry.
 	text := "Create shortcut"
 	if found {
@@ -629,7 +629,7 @@ func (a *App) shortcutRowButtons(ref shortcut.ServiceRef, serviceName, icon, def
 		rm.Importance = widget.LowImportance
 	}
 
-	// On a phone the labels are needed just as much as on desktop; stack the
+	// On a phone the labels are needed just as much as on desktop. Stack the
 	// actions instead of dropping their text or clipping them in one row.
 	if a.compact {
 		out := []fyne.CanvasObject{container.NewHBox(btn)}

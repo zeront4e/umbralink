@@ -12,7 +12,7 @@
  * exactly what we rely on for the @hide members (ActivityThread,
  * WakeLock.setReferencePermission, WakeLock.setReferenceCounted).
  *
- * All state is process-wide and the entry points are not reentrant; the Go
+ * All state is process-wide and the entry points are not reentrant. The Go
  * side serializes calls with a mutex.
  */
 
@@ -28,7 +28,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-/* __system_property_get is a private libandroid API; NDK r26+ no longer
+/* __system_property_get is a private libandroid API. NDK r26+ no longer
  * ships android/system_properties.h, so declare what we need directly. */
 #define PROP_VALUE_MAX 92 /* from the removed header */
 extern int __system_property_get(const char *name, char *value);
@@ -75,7 +75,7 @@ static JavaVM *get_jvm_maps(jni_get_created_vms_fn *get_out) {
 
 		const char *path = sp + 1;
 
-		/* fgets keeps the trailing newline; strip it so dlopen/strcmp see
+		/* fgets keeps the trailing newline. Strip it so dlopen/strcmp see
 		 * the real path. */
 		char clean[512];
 
@@ -166,7 +166,7 @@ static JavaVM *get_jvm_maps(jni_get_created_vms_fn *get_out) {
  *   2. The ELF header, program headers, .dynamic, .dynsym and .dynstr are
  *      all readable at load_base + <their p_vaddr>.
  *   3. Walking .dynsym, the symbol named JNI_GetCreatedJavaVMs has st_value
- *      (an image-relative address); load_base + st_value is the real address
+ *      (an image-relative address). Load_base + st_value is the real address
  *      of the function, which we call to obtain the JavaVM. */
 typedef struct {
 	unsigned char e_ident[16];
@@ -422,7 +422,7 @@ static JavaVM *get_jvm_elf(jni_get_created_vms_fn *get_out) {
 		}
 	}
 
-	/* Any real symbol value maps to a byte inside the libart image; the
+	/* Any real symbol value maps to a byte inside the libart image. The
 	 * highest mapped end from /proc/self/maps pins the bound so a bogus
 	 * entry can never be called as a function. */
 	const unsigned long long image_end = max_end;
@@ -1089,7 +1089,7 @@ static void cam_exception(JNIEnv *env, char *err, size_t errlen, const char *pre
 	(*env)->DeleteLocalRef(env, exc);
 }
 
-/* cam_capture_impl runs the capture; it returns 0 on success, -2 on failure
+/* cam_capture_impl runs the capture. It returns 0 on success, -2 on failure
  * (a message in err). The caller owns the JNIEnv (ka_env/ka_done). */
 static int cam_capture_impl_inner(JNIEnv *env, const char *out_path, int timeout_ms,
 	char *err, size_t errlen) {
@@ -1106,7 +1106,7 @@ static int cam_capture_impl_inner(JNIEnv *env, const char *out_path, int timeout
 	 * shadow/incomplete copies: the class reports the correct name but only a
 	 * partial method table, so GetMethodID misses many real methods (e.g.
 	 * ContentValues.put(String,String) resolves while putString, the identical
-	 * descriptor, does not; ContentUris.withId, Uri.parse and
+	 * descriptor, does not. ContentUris.withId, Uri.parse and
 	 * Bundle.putParcelable are absent). The lookup results are stable per
 	 * call, so this code is built entirely from method lookups verified to
 	 * resolve on-device (Intent.<init>(String), Intent.putExtra(String,String),
@@ -1166,7 +1166,7 @@ static int cam_capture_impl_inner(JNIEnv *env, const char *out_path, int timeout
 
 	/* Remove any stale output so the poll below only sees a fresh capture.
 	 * The trampoline activity also writes a ".done" marker beside the image
-	 * when it exits (capture or cancel); that is what lets a cancel return
+	 * when it exits (capture or cancel). That is what lets a cancel return
 	 * immediately instead of running the full timeout. */
 	char done_path[1024];
 
@@ -1212,7 +1212,7 @@ static int cam_capture_impl_inner(JNIEnv *env, const char *out_path, int timeout
 	 * ".done" marker), and the marker appears when the activity exits - with
 	 * the image on a capture, without it when the user canceled (back
 	 * button) or the camera was killed. Marker + existing image is treated
-	 * as complete (the write is flushed before the marker); a marker with no
+	 * as complete (the write is flushed before the marker). A marker with no
 	 * image is a cancel and returns immediately (rc -3). The stability
 	 * check across two consecutive polls and the timeout remain as
 	 * backstops (the timeout covers the process-died case, where no marker
@@ -1700,7 +1700,7 @@ void ka_foreground_stop(void) {
  * NotificationActivity.java (compiled into classes2.dex), which run on the
  * app's main thread with the full android.* method table. This side only
  * builds an action intent and broadcasts it with Context.sendBroadcast if
- * that lookup resolves on the attached JNI thread; otherwise it falls back to
+ * that lookup resolves on the attached JNI thread. Otherwise it falls back to
  * launching NotificationActivity with the verified Context.startActivity
  * path (the same path the FGS trampoline uses).
  */
@@ -1900,7 +1900,7 @@ static int notify_impl(JNIEnv *env, const char *title, const char *message,
 	if (use_broadcast) {
 		(*env)->CallVoidMethod(env, ctx, sendBroadcast, intent);
 	} else {
-		LOGW("notify: package-targeted broadcast unavailable; using activity trampoline");
+		LOGW("notify: package-targeted broadcast unavailable. Using activity trampoline");
 		(*env)->CallVoidMethod(env, ctx, startActivity, intent);
 	}
 

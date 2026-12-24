@@ -208,7 +208,7 @@ func (a *App) buildNotificationSettingsSection() {
 		wrappingLabel("Time window (minutes, 1-1440):"),
 		windowField,
 	))
-	stackAdd(a.settingsBody, wrappingLabel(fmt.Sprintf("Default: %d notifications per %d minute. Notifications over the limit are dropped and logged; the limit applies across all services.",
+	stackAdd(a.settingsBody, wrappingLabel(fmt.Sprintf("Default: %d notifications per %d minute. Notifications over the limit are dropped and logged. The limit applies across all services.",
 		client.DefaultNotificationMaxPerWindow, client.DefaultNotificationWindowMin)))
 
 	soundSummary := "Global custom sound: none (use the service sound or the OS default)."

@@ -94,5 +94,5 @@ func (n *androidNative) Remove(id string) error {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	return errors.New("shortcut: the launcher did not confirm removal; remove the home-screen icon manually")
+	return errors.New("shortcut: the launcher did not confirm removal. Remove the home-screen icon manually")
 }

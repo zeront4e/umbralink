@@ -184,7 +184,7 @@ func (a *App) refreshSettingsTab() {
 		wrappingLabel(fmt.Sprintf("Maximum reconnect delay (seconds, %d-%d):",
 			client.MinReconnectMaxSeconds, client.MaxReconnectMaxSeconds)),
 		reconnectFieldObj))
-	stackAdd(a.settingsBody, wrappingLabel("The first retry is quick; the delay then doubles up to this value. The choice applies while a reconnect is in progress."))
+	stackAdd(a.settingsBody, wrappingLabel("The first retry is quick. The delay then doubles up to this value. The choice applies while a reconnect is in progress."))
 	stackAdd(a.settingsBody, widget.NewSeparator())
 
 	// --- Peer verification ------------------------------------------------
@@ -264,7 +264,7 @@ func (a *App) refreshSettingsTab() {
 
 	// Compact (phone) width: stack the buttons so the row cannot overflow
 	// the tab's minimum width (the same treatment the QR import dialog's
-	// buttons get); otherwise the usual single row.
+	// buttons get). Otherwise the usual single row.
 	dirs := container.NewHBox(choose, reset)
 
 	if a.compact {
@@ -507,7 +507,7 @@ func (a *App) changeDataDir(dir string) {
 	a.refreshServersList()
 	a.buildMyServicesList()
 	a.refreshIdentityTab()
-	// The log history lives in the data directory too; point the live logbook
+	// The log history lives in the data directory too. Point the live logbook
 	// (and every logger that feeds it) at the new one.
 	a.repointLogbook(dir)
 	a.rebuildNotificationManager()

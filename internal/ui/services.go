@@ -239,7 +239,7 @@ func (a *App) browserButton(url string) *widget.Button {
 
 // openServiceURL opens url in the OS's default web browser. The platform
 // launch runs off the UI goroutine (it can take a moment, e.g. while the
-// browser is started); on success the status bar returns to the usual
+// browser is started). On success the status bar returns to the usual
 // session status, on failure it explains why.
 func (a *App) openServiceURL(url string) {
 	a.setBars("Opening " + url + " in your browser…")
@@ -259,7 +259,7 @@ func (a *App) openServiceURL(url string) {
 
 // loopbackURLHost reports whether host is a 127.0.0.0/8 loopback address.
 // Browser URLs are built from the peer addresses the server advertises in the
-// topology; anything that is not a local loopback IP must never reach the OS
+// topology. Anything that is not a local loopback IP must never reach the OS
 // browser launcher.
 func loopbackURLHost(host string) bool {
 	ip := net.ParseIP(host)
@@ -277,7 +277,7 @@ func loopbackURLHost(host string) bool {
 // client: the service's browser port on the peer's local loopback IP. Own
 // services are an exception - this client binds no listener at its own peer
 // IP, so they are reached on 127.0.0.1. ok is false when the peer's address
-// is not a loopback IP; the caller then omits the browser button entirely
+// is not a loopback IP. The caller then omits the browser button entirely
 // (the service row still shows its address text).
 func peerServiceURL(peer protocol.Peer, svc protocol.Service, self string) (string, bool) {
 	host := peer.LocalIP

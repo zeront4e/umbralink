@@ -45,7 +45,7 @@ const dialTimeout = 20 * time.Second
 
 // fieldRenderSize is the pixel size the DDS gradient field is rasterized at.
 // It is rendered well above the typical window size so Fyne's linear downscale
-// stays smooth; combined with the per-pixel dither in fieldImage, the
+// stays smooth. Combined with the per-pixel dither in fieldImage, the
 // low-amplitude ramps are band-free. It is fixed (not tied to the window) so
 // mode toggles and resizes cost the same and the image need not be re-fitted.
 const fieldRenderW, fieldRenderH = 2560, 1600
@@ -62,7 +62,7 @@ const narrowWidth float32 = 640
 // the label) reports a MinSize height of iconSize - innerPadding when the
 // label is empty, which is shorter than the icon, so the icon spills past the
 // tab bar onto the divider line. A non-empty label makes the button reserve
-// the full icon + label height; the zero-width space keeps it invisible.
+// the full icon + label height. The zero-width space keeps it invisible.
 const tabLabelSpacer = "\u200b"
 
 // Options configures the GUI entry point.
@@ -115,7 +115,7 @@ type App struct {
 	btnMode *widget.Button
 	// field is the full-bleed DDS gradient field painted behind the content
 	// (Fyne 2.8 has no canvas background-image API, so it is a stacked
-	// canvas.Image; the gradient is low-frequency, so stretching it to the
+	// canvas.Image. The gradient is low-frequency, so stretching it to the
 	// window size is seamless).
 	field *canvas.Image
 
@@ -130,7 +130,7 @@ type App struct {
 	httpAPI    *httpapi.Manager
 	httpAPIErr error
 	// trust persists the manual peer-identity verifications (trust.json in
-	// the data dir); requireVerified is the strict-mode preference;
+	// the data dir). RequireVerified is the strict-mode preference;
 	// trustIntroShown records that the first-run explanation was displayed.
 	trust           *client.TrustStore
 	requireVerified bool
@@ -271,7 +271,7 @@ type App struct {
 	logTotal          int
 	// brand header elements, re-scaled by applyCompact for narrow screens.
 	brandIcon *canvas.Image
-	// the server-header buttons (Add server / Import QR); applyCompact drops
+	// the server-header buttons (Add server / Import QR). ApplyCompact drops
 	// their text to icon-only in the compact layout.
 	serversAddBtn *widget.Button
 	serversQRBtn  *widget.Button
@@ -361,7 +361,7 @@ func Run(opts Options) error {
 
 	if owner == nil {
 		// The GUI is single-instance per profile. A shortcut activation is
-		// handed to the running instance; an ordinary second launch exits.
+		// handed to the running instance. An ordinary second launch exits.
 		if opts.ShortcutID != "" {
 			if err := instance.Forward(dataDir, opts.ShortcutID); err != nil {
 				return err
@@ -531,7 +531,7 @@ func Run(opts Options) error {
 		l.SetOnEnteredForeground(func() {
 			a.setAppForeground(true)
 			// A returning Android user may just have confirmed a pinned
-			// shortcut in the launcher; refresh its action label/state.
+			// shortcut in the launcher. Refresh its action label/state.
 			a.refreshShortcutRows()
 		})
 		l.SetOnExitedForeground(func() { a.setAppForeground(false) })
@@ -565,7 +565,7 @@ func Run(opts Options) error {
 	go a.logRefreshLoop()
 
 	// Native shortcut activations: the first one may have started this
-	// process; later ones arrive through the single-instance endpoint.
+	// process. Later ones arrive through the single-instance endpoint.
 	go a.forwardShortcutRequests()
 	go a.forwardPlatformShortcutRequests()
 	go a.shortcutLoop()
@@ -706,7 +706,7 @@ func (a *App) buildUI() {
 	statusRow := container.NewPadded(a.statusBar)
 
 	// "My services" (this device's own exposed services) sits between
-	// Servers and Services (the other members' services); its icon is the
+	// Servers and Services (the other members' services). Its icon is the
 	// device broadcast mark (see myServicesIcon). The Log tab closes the bar:
 	// it is where a user sees what actually happened.
 	a.tabNames = []string{"Servers", "My services", "Services", "Identity", "Settings", "Log"}
@@ -804,7 +804,7 @@ func (a *App) toggleMode() {
 	a.btnMode.SetIcon(a.modeIcon())
 	a.refreshModeIndicators()
 	a.updateField()
-	a.refreshLog() // the level bars are raw colors; rebuild them for the new mode
+	a.refreshLog() // the level bars are raw colors. Rebuild them for the new mode
 	a.saveSettings()
 }
 
@@ -1043,7 +1043,7 @@ func (a *App) applyCompact() {
 			// iconSize - innerPadding when the label is EMPTY - shorter than
 			// the icon itself, so the icon spills past the tab bar and
 			// overlaps the divider line below it. A non-empty label makes the
-			// button reserve the full icon + label height; a zero-width space
+			// button reserve the full icon + label height. A zero-width space
 			// is non-empty yet invisible, so the tabs stay icon-only but keep
 			// the icon inside the bar.
 			item.Text = tabLabelSpacer
@@ -1235,7 +1235,7 @@ func (a *App) doConnect(entry *client.ServerEntry) {
 // quiet suppresses the failure dialogs: the automatic foreground reconnect
 // reports a transient failure in the status bar only.
 func (a *App) startClient(entry *client.ServerEntry, id *client.Identity, quiet bool) {
-	// Clear the in-progress flag on every exit path; on success a.cl keeps
+	// Clear the in-progress flag on every exit path. On success a.cl keeps
 	// the app busy.
 	defer a.setConnecting(false)
 
@@ -1281,7 +1281,7 @@ func (a *App) startClient(entry *client.ServerEntry, id *client.Identity, quiet 
 	a.mu.Unlock()
 
 	// Keep the session alive in the background (Android wake lock + battery
-	// exemption + foreground service; no-op elsewhere) and enable the idle
+	// exemption + foreground service. No-op elsewhere) and enable the idle
 	// cutoff only if the app is already backgrounded.
 	a.keepSessionAlive(id.Name)
 	a.applyIdlePolicyTo(cl)
@@ -1503,7 +1503,7 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 }
 
 // reportConnectFailure presents a failed dial: the awaiting-approval key ID
-// and a full error detail go into modals; quiet attempts only set the status
+// and a full error detail go into modals. Quiet attempts only set the status
 // bar.
 func (a *App) reportConnectFailure(err error, quiet bool) {
 	if errors.Is(err, client.ErrAwaitingApproval) {
@@ -1528,7 +1528,7 @@ func (a *App) reportConnectFailure(err error, quiet bool) {
 	}
 
 	// The full error (often a long TLS detail string) is only readable in a
-	// modal; the status bar keeps the short summary.
+	// modal. The status bar keeps the short summary.
 	a.setBars("Connection failed - see the dialog")
 	fyne.Do(func() {
 		showErrorModal(a.win, "Connection failed", err.Error(), nil)

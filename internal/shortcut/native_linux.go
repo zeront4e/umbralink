@@ -38,7 +38,7 @@ func refreshLinuxApplicationsMenu(dir string) error {
 		out, firstErr := exec.CommandContext(ctx, bin, "--noincremental").CombinedOutput()
 		cancel()
 		if firstErr != nil {
-			// Older releases do not accept the option; the plain rebuild
+			// Older releases do not accept the option. The plain rebuild
 			// still invalidates the menu cache.
 			ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
 			out, firstErr = exec.CommandContext(ctx, bin).CombinedOutput()
@@ -159,7 +159,7 @@ func applicationsDir() string {
 }
 
 func desktopValue(s string) string {
-	// Newlines are rejected by validation; escape the two remaining special
+	// Newlines are rejected by validation. Escape the two remaining special
 	// characters in a desktop-file value.
 	return strings.NewReplacer(`\`, `\\`, "\t", `\t`).Replace(s)
 }

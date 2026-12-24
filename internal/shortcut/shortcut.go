@@ -1,5 +1,5 @@
 // Package shortcut stores the user's service shortcuts. A shortcut is an
-// opaque id plus a user-configured URI; the native operating-system entry
+// opaque id plus a user-configured URI. The native operating-system entry
 // contains only the id, so changing the URI never requires recreating it.
 package shortcut
 

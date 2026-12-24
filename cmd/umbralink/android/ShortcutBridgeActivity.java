@@ -21,7 +21,7 @@ import java.util.Collections;
 
 /**
  * Java-side entry point for creating and removing pinned launcher shortcuts.
- * It runs on the main thread with the full android.* method table; the C
+ * It runs on the main thread with the full android.* method table. The C
  * bridge can only launch this activity with an action intent.
  */
 public class ShortcutBridgeActivity extends Activity {
