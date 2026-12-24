@@ -176,6 +176,8 @@ Hard-won lessons from debugging the APK on a Samsung phone (Android 16, arm64, W
 
 ## Conventions
 
+See `docs/UI.md` for Fyne UI rules (read-only fields with modal editing, width-aware wrapping layout, scroll gestures over inputs, portrait-only Android).
+
 * Follow existing style: `gofmt` clean, wrap errors with `%w`, use `context.Context` for shutdown, no panics in the data path.
 * Config keys are kebab‑case YAML (`local-ip`, `key-expiry`, `listen-address`, `self-signed`); Go fields are `CamelCase` with `yaml:"..."` tags.
 * Names (client/service/server) match `^[a-z0-9][a-z0-9-]{0,62}$`.
