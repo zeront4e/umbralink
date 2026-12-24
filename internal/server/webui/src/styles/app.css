@@ -76,6 +76,16 @@
     flex-direction: column;
     min-height: 100vh;
   }
+  /* Preact mounts into #root, so the app shell (header/nav/main/footer) lives
+     one level below body. Make the mount point the flex column itself,
+     otherwise main's flex-grow and footer's margin-top:auto have no effect. */
+  #root {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
   /* Faint dot-matrix texture over the field. */
   body::before {
     content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
