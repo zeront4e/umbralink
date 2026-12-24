@@ -65,6 +65,7 @@
     if (name === 'advanced') refreshConfig().catch(function () {});
     if (name === 'joins') markJoinsSeen();
     if (name === 'logs') refreshLogs();
+    if (name === 'http-api') refreshHTTPAPI().catch(function () {});
   }
   document.querySelectorAll('nav.tabs button').forEach(function (b) {
     b.addEventListener('click', function () { activateTab(b.getAttribute('data-tab')); });
@@ -617,6 +618,430 @@
     refreshConfig().then(function () { setStatus('Reloaded from file at ' + fmtTime(), 'ok'); })
       .catch(function (e) { setStatus('Reload failed: ' + e, 'err'); });
   });
+
+  // ---------------- HTTP API ----------------
+  var apiState = null;
+
+  function apiEl(tag, cls, text) {
+    var e = document.createElement(tag);
+
+    if (cls) e.className = cls;
+
+    if (text != null) e.textContent = text;
+
+    return e;
+  }
+
+  function apiDate(iso) {
+    if (!iso) return 'never';
+
+    var d = new Date(iso);
+
+    if (isNaN(d.getTime())) return iso;
+
+    function p(n) { return n < 10 ? '0' + n : '' + n; }
+
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
+  function apiErr(d, fallback) {
+    if (d && (d.error || d.detail)) return d.error || d.detail;
+
+    return fallback || 'request failed';
+  }
+
+  function apiJson(url, opts) {
+    return fetch(url, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var d = null;
+
+        try { d = t ? JSON.parse(t) : null; } catch (e) {}
+
+        return { ok: r.ok, status: r.status, d: d };
+      });
+    });
+  }
+
+  function closeAPIModal() {
+    $('api-modal').classList.add('hidden');
+
+    $('api-modal-body').replaceChildren();
+
+    $('api-modal-actions').replaceChildren();
+  }
+
+  function openAPIModal(title, nodes, actions) {
+    $('api-modal-title').textContent = title;
+
+    var body = $('api-modal-body');
+
+    body.replaceChildren();
+
+    nodes.forEach(function (n) { body.appendChild(n); });
+
+    var foot = $('api-modal-actions');
+
+    foot.replaceChildren();
+
+    actions.forEach(function (a) { foot.appendChild(a); });
+
+    $('api-modal').classList.remove('hidden');
+  }
+
+  $('api-modal-close').addEventListener('click', closeAPIModal);
+
+  $('api-modal').addEventListener('click', function (e) {
+    if (e.target === $('api-modal')) closeAPIModal();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('api-modal').classList.contains('hidden')) closeAPIModal();
+  });
+
+  function apiButton(text, cls, fn) {
+    var b = apiEl('button', cls || '', text);
+
+    b.type = 'button';
+
+    b.addEventListener('click', fn);
+
+    return b;
+  }
+
+  function apiConfirm(title, message, confirmText, fn) {
+    var p = apiEl('p', 'prewrap', message);
+
+    openAPIModal(title, [p], [
+      apiButton('Cancel', '', closeAPIModal),
+      apiButton(confirmText, 'primary', function () { closeAPIModal(); fn(); })
+    ]);
+  }
+
+  function renderHTTPAPI(d) {
+    apiState = d;
+
+    var st = d.status || {};
+    var s = st.settings || {};
+
+    $('api-enabled').checked = !!s.enabled;
+
+    setVal('api-address', s.listenAddress || '127.0.0.1');
+
+    setVal('api-port', s.port || 8008);
+
+    var statusEl = $('api-status');
+
+    statusEl.className = 'api-status';
+
+    var msg = '';
+
+    if (!s.enabled) msg = 'Status: disabled.';
+    else if (st.running) {
+      msg = 'Status: listening on ' + st.url + '.';
+
+      if (st.listenError) msg += ' The desired address could not be bound (' + st.listenError + '), so the previous listener is still serving.';
+
+      msg += '\nSwagger UI: ' + st.url + '/api/docs';
+    } else {
+      msg = st.listenError ? ('Status: enabled but not listening: ' + st.listenError + '.') : 'Status: enabled but not listening.';
+
+      statusEl.classList.add('err');
+    }
+
+    if (st.accessLogError) {
+      msg += '\nAccess log file error: ' + st.accessLogError;
+
+      statusEl.classList.add('err');
+    } else if (st.running && st.listenError) {
+      statusEl.classList.add('err');
+    }
+
+    statusEl.textContent = msg;
+
+    var warn = $('api-warning');
+
+    if (s.listenAddress && !/^(127\.|::1$|localhost$)/.test(s.listenAddress) && s.enabled) {
+      warn.textContent = 'Warning: this API is bound beyond loopback and uses plain HTTP. Access tokens and responses cross the network unencrypted.';
+
+      warn.classList.remove('hidden');
+    } else {
+      warn.classList.add('hidden');
+    }
+
+    var tbody = $('api-tokens-body');
+
+    tbody.replaceChildren();
+
+    var tokens = d.tokens || [];
+
+    if (!tokens.length) {
+      var empty = apiEl('tr');
+      var cell = apiEl('td', 'muted', 'No access tokens yet. Without a token every action request is rejected (401).');
+
+      cell.colSpan = 5;
+
+      empty.appendChild(cell);
+
+      tbody.appendChild(empty);
+
+      return;
+    }
+
+    tokens.forEach(function (tok) {
+      var tr = apiEl('tr');
+
+      tr.appendChild(apiEl('td', '', tok.label));
+
+      var idCell = apiEl('td', 'keyid', tok.id);
+
+      tr.appendChild(idCell);
+
+      tr.appendChild(apiEl('td', '', apiDate(tok.createdAt)));
+
+      tr.appendChild(apiEl('td', '', apiDate(tok.lastUsed)));
+
+      var actions = apiEl('td');
+      var logBtn = apiButton('Access log', 'small', function () { showAPILogs(tok.id, tok.label); });
+      var revokeBtn = apiButton('Revoke', 'small', function () { confirmAPITokenRevoke(tok); });
+
+      actions.appendChild(logBtn);
+
+      actions.appendChild(document.createTextNode(' '));
+
+      actions.appendChild(revokeBtn);
+
+      tr.appendChild(actions);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function refreshHTTPAPI() {
+    return apiJson('/api/http-api').then(function (res) {
+      if (!res.ok) throw new Error(apiErr(res.d, 'HTTP ' + res.status));
+
+      renderHTTPAPI(res.d);
+
+      $('api-settings-msg').textContent = '';
+    }).catch(function (e) {
+      var statusEl = $('api-status');
+
+      statusEl.className = 'api-status err';
+
+      statusEl.textContent = 'HTTP API is unavailable: ' + e.message;
+    });
+  }
+
+  function applyHTTPAPI(next, msgEl) {
+    msgEl.textContent = 'Applying…';
+
+    msgEl.className = 'status muted';
+
+    return apiJson('/api/http-api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Umbralink-CSRF': 'umbralink' },
+      body: JSON.stringify(next)
+    }).then(function (res) {
+      if (!res.ok) throw new Error(apiErr(res.d, 'HTTP ' + res.status));
+
+      renderHTTPAPI(res.d);
+
+      msgEl.textContent = 'Applied at ' + fmtTime() + '.';
+
+      msgEl.className = 'status ok';
+    }).catch(function (e) {
+      msgEl.textContent = 'Not applied: ' + e.message;
+
+      msgEl.className = 'status err';
+    });
+  }
+
+  $('api-apply').addEventListener('click', function () {
+    var port = parseInt(val('api-port'), 10);
+    var next = { enabled: $('api-enabled').checked, listenAddress: val('api-address'), port: port };
+    var msgEl = $('api-settings-msg');
+
+    if (!next.listenAddress) { msgEl.textContent = 'Enter a listen IP address.'; msgEl.className = 'status err'; return; }
+
+    if (isNaN(port) || port < 1 || port > 65535) { msgEl.textContent = 'Port must be between 1 and 65535.'; msgEl.className = 'status err'; return; }
+
+    if (next.enabled && !/^(127\.|::1$|localhost$)/.test(next.listenAddress)) {
+      apiConfirm('Expose the HTTP API beyond loopback?',
+        'The API uses plain HTTP. Binding it to ' + next.listenAddress + ' sends access tokens and responses unencrypted over the network.\n\nContinue?',
+        'Bind anyway', function () { applyHTTPAPI(next, msgEl); });
+
+      return;
+    }
+
+    applyHTTPAPI(next, msgEl);
+  });
+
+  function showCreatedToken(token) {
+    var p = apiEl('p', '', 'Copy this token now. It is stored only as a hash and cannot be shown again. If you lose it, revoke it and create a new one.');
+    var input = apiEl('input', 'api-token-secret');
+
+    input.readOnly = true;
+
+    input.value = token.token;
+
+    function copyIt() {
+      if (navigator.clipboard) navigator.clipboard.writeText(token.token).then(function () {
+        alert('Token copied to the clipboard.');
+      }).catch(function () { input.select(); });
+      else { input.focus(); input.select(); }
+    }
+
+    openAPIModal('Access token created', [p, input], [
+      apiButton('Copy token', 'primary', copyIt),
+      apiButton('Close', '', closeAPIModal)
+    ]);
+
+    input.focus();
+
+    input.select();
+  }
+
+  $('api-create-token').addEventListener('click', function () {
+    var label = apiEl('input');
+
+    label.placeholder = 'e.g. home automation';
+
+    label.maxLength = 64;
+
+    var p = apiEl('p', '', 'Choose a label so you can recognize this token later. The token itself is shown only once after creation.');
+    var msg = apiEl('div', 'status err');
+
+    openAPIModal('Create access token', [p, label, msg], [
+      apiButton('Cancel', '', closeAPIModal),
+      apiButton('Create', 'primary', function () {
+        msg.textContent = '';
+
+        apiJson('/api/http-api/tokens', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Umbralink-CSRF': 'umbralink' },
+          body: JSON.stringify({ label: label.value })
+        }).then(function (res) {
+          if (!res.ok) throw new Error(apiErr(res.d, 'HTTP ' + res.status));
+
+          renderHTTPAPI(res.d.state);
+
+          showCreatedToken(res.d.token);
+        }).catch(function (e) { msg.textContent = e.message; });
+      })
+    ]);
+
+    label.focus();
+  });
+
+  function confirmAPITokenRevoke(tok) {
+    apiConfirm('Revoke access token',
+      'Revoke "' + tok.label + '" (ID ' + tok.id + ')?\n\nRequests using this token will fail immediately. This cannot be undone; create a new token instead.',
+      'Revoke', function () {
+        var msg = $('api-settings-msg');
+
+        apiJson('/api/http-api/tokens/revoke', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Umbralink-CSRF': 'umbralink' },
+          body: JSON.stringify({ id: tok.id })
+        }).then(function (res) {
+          if (!res.ok) throw new Error(apiErr(res.d, 'HTTP ' + res.status));
+
+          renderHTTPAPI(res.d);
+        }).catch(function (e) { msg.textContent = 'Revoke failed: ' + e.message; msg.className = 'status err'; });
+      });
+  }
+
+  function showAPILogs(tokenId, title) {
+    var wrap = apiEl('div', 'api-log-wrap');
+    var table = apiEl('table', 'api-log-table');
+    var thead = apiEl('thead');
+    var hr = apiEl('tr');
+
+    ['Time', 'Status', 'Duration', 'Endpoint', 'Remote', tokenId ? '' : 'Token'].forEach(function (h) {
+      if (h) hr.appendChild(apiEl('th', '', h));
+    });
+
+    thead.appendChild(hr);
+
+    table.appendChild(thead);
+
+    var tbody = apiEl('tbody');
+
+    table.appendChild(tbody);
+
+    wrap.appendChild(table);
+
+    function load() {
+      tbody.replaceChildren();
+
+      var loading = apiEl('tr');
+      var c = apiEl('td', 'muted', 'loading…');
+
+      c.colSpan = 6;
+
+      loading.appendChild(c);
+
+      tbody.appendChild(loading);
+
+      var url = '/api/http-api/logs?limit=200' + (tokenId ? '&tokenId=' + encodeURIComponent(tokenId) : '');
+
+      apiJson(url).then(function (res) {
+        if (!res.ok) throw new Error(apiErr(res.d, 'HTTP ' + res.status));
+
+        tbody.replaceChildren();
+
+        var entries = res.d.entries || [];
+
+        if (!entries.length) {
+          var tr0 = apiEl('tr');
+          var td0 = apiEl('td', 'muted', 'No API requests recorded for this view yet.');
+
+          td0.colSpan = 6;
+
+          tr0.appendChild(td0);
+
+          tbody.appendChild(tr0);
+
+          return;
+        }
+
+        entries.forEach(function (e) {
+          var tr = apiEl('tr');
+
+          tr.appendChild(apiEl('td', '', apiDate(e.time)));
+
+          tr.appendChild(apiEl('td', '', String(e.status)));
+
+          tr.appendChild(apiEl('td', '', (e.durationMs || 0) + ' ms'));
+
+          tr.appendChild(apiEl('td', 'keyid', e.endpoint));
+
+          tr.appendChild(apiEl('td', '', e.remote || '-'));
+
+          if (!tokenId) tr.appendChild(apiEl('td', 'keyid', e.tokenId || 'unauthenticated'));
+
+          tbody.appendChild(tr);
+        });
+      }).catch(function (e) {
+        tbody.replaceChildren();
+
+        var tr = apiEl('tr');
+        var td = apiEl('td', 'status err', e.message);
+
+        td.colSpan = 6;
+
+        tr.appendChild(td);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    load();
+
+    openAPIModal(title + ' · access log', [wrap], [
+      apiButton('Refresh', '', load),
+      apiButton('Close', 'primary', closeAPIModal)
+    ]);
+  }
+
+  $('api-all-logs').addEventListener('click', function () { showAPILogs('', 'All requests'); });
 
   // ---------------- boot ----------------
   loadStructured().catch(function (e) { setAllStatus('Failed to load configuration: ' + e, 'err'); });

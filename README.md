@@ -15,6 +15,7 @@ A small, cross‑platform tunnel built on **WebTransport** (HTTP/3 over QUIC wit
 * 🤝 **Manual peer verification** - out‑of‑band fingerprint compare, key pinning and strict mode (no trust‑on‑first‑use)
 * 👋 **Join‑request onboarding** - a new device connects via a secret path, shows a key ID, an admin approves it in the web UI
 * 🖥️ **Admin web UI** - live‑validated config editor, logs, join approval, auth mandatory, loopback‑only
+* 🔌 **Local HTTP API** - optional, token‑protected POST actions for host software with Swagger UI, configurable from the client settings or server web UI ([details](docs/HTTP-API.md))
 * 🔄 **Hot config reload** - atomic and validated, add/remove clients or services without restarts
 * 📜 **Flexible TLS** - self‑signed, own cert/key, or in‑process Let's Encrypt (ACME-client) with auto‑renewal
 * 📱 **Android first‑class** - APK, QR‑code import (camera/file/paste), wake‑lock and foreground‑service keep‑alive, automatic reconnect after network drops, and a configurable idle cutoff that releases the connection to save power
@@ -295,6 +296,7 @@ That's the whole trick: *local loopback address* in → *WebTransport* out → *
 * [docs/SERVER.md](docs/SERVER.md) - server: commands, TLS, authentication, join requests, web UI, `configuration.yml`
 * [docs/CLIENT.md](docs/CLIENT.md) - client: identity, flags, keep‑alive, log, certificate pinning
 * [docs/SECURITY.md](docs/SECURITY.md) - end‑to‑end encryption & peer verification
+* [docs/HTTP-API.md](docs/HTTP-API.md) - local HTTP action API: tokens, endpoints, data types, Swagger and access logs
 * [docs/RELEASES.md](docs/RELEASES.md) - release workflow, signing keys, F‑Droid repository
 * [docs/REPO.md](docs/REPO.md) - repository layout
 * [docs/configuration.example.yml](docs/configuration.example.yml) - fully commented config schema

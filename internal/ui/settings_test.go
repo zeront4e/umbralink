@@ -134,8 +134,8 @@ func TestSettingsFileRowsStackPathBelowLabel(t *testing.T) {
 		}
 	}
 
-	if rows != 4 {
-		t.Fatalf("found %d stacked file rows, want 4 (identity, servers, services, preferences)", rows)
+	if rows != 5 {
+		t.Fatalf("found %d stacked file rows, want 5 (identity, servers, services, preferences, HTTP API)", rows)
 	}
 
 	// The whole tab still fits a phone in portrait.

@@ -27,6 +27,7 @@ import (
 	"github.com/quic-go/webtransport-go"
 
 	"github.com/zeront4e/umbralink/internal/config"
+	"github.com/zeront4e/umbralink/internal/httpapi"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
 )
@@ -80,10 +81,12 @@ type Server struct {
 	udpMu      sync.Mutex
 	udpSockets map[string]*udpEntry
 
-	watcher   *config.FileWatcher
-	webui     *webUI
-	closeCh   chan struct{}
-	closeOnce sync.Once
+	watcher    *config.FileWatcher
+	webui      *webUI
+	httpAPI    *httpapi.Manager
+	httpAPIErr error
+	closeCh    chan struct{}
+	closeOnce  sync.Once
 
 	// joinStore records join requests from unregistered clients (persisted
 	// to join-requests.json next to the config file when ConfigPath is set).
@@ -224,6 +227,8 @@ func New(opts Options) (*Server, error) {
 
 	s.wrapLogWithRing(dest, prefix, flags)
 
+	s.initHTTPAPI()
+
 	// Build the TLS stack eagerly so Fingerprint()/Leaf() are valid right
 	// after New (used by the startup banner and client pairing flows).
 	tlsCfg, leaf, err := s.buildTLS(opts.Cfg)
@@ -336,6 +341,10 @@ func (s *Server) Start(ctx context.Context) error {
 	// server cannot start yet (e.g. ACME issuance failing and retrying), and
 	// its Logs tab shows those retry lines as they happen.
 	s.startWebUI()
+
+	if s.httpAPI != nil {
+		s.startHTTPAPI()
+	}
 
 	if acme := s.acme; acme != nil {
 		s.log.Printf("issuing Let's Encrypt certificate for %s (ACME HTTP-01 on port %d)...",
@@ -543,6 +552,10 @@ func (s *Server) close() {
 
 	if s.joinStore != nil {
 		s.joinStore.Close() // flush any debounced pending join requests
+	}
+
+	if s.httpAPI != nil {
+		s.httpAPI.Close()
 	}
 
 	if s.webui != nil {

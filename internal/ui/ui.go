@@ -29,6 +29,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/zeront4e/umbralink/internal/client"
+	"github.com/zeront4e/umbralink/internal/httpapi"
 	"github.com/zeront4e/umbralink/internal/logbook"
 	"github.com/zeront4e/umbralink/internal/platform"
 	"github.com/zeront4e/umbralink/internal/protocol"
@@ -114,8 +115,10 @@ type App struct {
 	// settings persists the preferences (settings.json in the data dir);
 	// dataDir is the resolved data directory it (and the other stores) live
 	// in.
-	settings *client.SettingsStore
-	dataDir  string
+	settings   *client.SettingsStore
+	dataDir    string
+	httpAPI    *httpapi.Manager
+	httpAPIErr error
 	// trust persists the manual peer-identity verifications (trust.json in
 	// the data dir); requireVerified is the strict-mode preference;
 	// trustIntroShown records that the first-run explanation was displayed.
@@ -395,6 +398,8 @@ func Run(opts Options) error {
 
 	a.logger.Printf("--- umbralink %s started (data dir %s) ---", version.Version, dataDir)
 
+	a.initHTTPAPI(dataDir)
+
 	a.entries, err = servers.Load()
 
 	if err != nil {
@@ -435,6 +440,8 @@ func Run(opts Options) error {
 	a.done = make(chan struct{})
 
 	a.win.SetOnClosed(func() {
+		a.closeHTTPAPI()
+
 		a.stopSession()
 
 		if a.done != nil {
@@ -458,6 +465,8 @@ func Run(opts Options) error {
 	go a.logRefreshLoop()
 
 	a.win.ShowAndRun()
+
+	a.closeHTTPAPI()
 
 	if a.logbook != nil {
 		a.logbook.Close()

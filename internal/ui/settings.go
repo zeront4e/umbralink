@@ -213,6 +213,8 @@ func (a *App) refreshSettingsTab() {
 		a.settingsBody.Add(fileRow("Peer verifications", a.trust.Path()))
 	}
 
+	a.buildHTTPAPISection()
+
 	a.settingsBody.Add(widget.NewSeparator())
 
 	// --- Storage ----------------------------------------------------------
@@ -277,6 +279,8 @@ func (a *App) refreshSettingsTab() {
 	a.settingsBody.Add(fileRow("Services", filePathOf(a.services, dir, "myservices.json")))
 	a.settingsBody.Add(fileRow("Preferences", filePathOf(a.settings, dir, "settings.json")))
 	a.settingsBody.Add(fileRow("Log", a.logPath(dir)))
+	a.settingsBody.Add(fileRow("HTTP API settings and tokens", filepath.Join(dir, "http-api.json")))
+	a.settingsBody.Add(fileRow("HTTP API access log", filepath.Join(dir, "http-api-access.jsonl")))
 	a.settingsBody.Add(wrappingLabel("Choosing a new directory does NOT move the existing files - they stay where they are, and the new directory simply becomes where umbralink saves from then on."))
 }
 
@@ -485,6 +489,7 @@ func (a *App) changeDataDir(dir string) {
 		}
 	}
 
+	a.repointHTTPAPI(dir)
 	a.refreshSettingsTab()
 	a.refreshServersList()
 	a.buildMyServicesList()

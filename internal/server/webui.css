@@ -286,6 +286,27 @@
     font: 12.5px/1.5 var(--dds-mono); color: var(--dds-text);
     white-space: pre-wrap; word-break: break-word;
   }
+  .prewrap { white-space: pre-wrap; }
+  .api-status { margin-top: 12px; font-size: 13px; }
+  .api-status.err { color: var(--sig-coral); white-space: pre-wrap; }
+  .api-status.ok { color: var(--sig-green); }
+  .api-token-secret { width: 100%; font-family: var(--dds-mono); }
+  .api-log-wrap { max-height: 55vh; overflow: auto; }
+  .api-log-table td { vertical-align: top; font-size: 12.5px; }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(0, 0, 0, .55);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal-box {
+    width: min(760px, 100%); max-height: calc(100vh - 40px); overflow: auto;
+    background: var(--dds-surface); border: 1px solid var(--dds-border);
+    border-radius: var(--dds-r-lg); padding: 18px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal-body { display: flex; flex-direction: column; gap: 10px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   footer {
     flex: none; margin-top: auto;
     padding: 16px 24px; border-top: 1px solid var(--dds-border);

@@ -55,6 +55,9 @@
   <button data-tab="logs">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
     Logs</button>
+  <button data-tab="http-api">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
+    HTTP API</button>
   <button data-tab="advanced">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
     Advanced (YAML)</button>
@@ -202,6 +205,37 @@
     </section>
   </section>
 
+  <!-- HTTP API -->
+  <section id="tab-http-api" class="tab">
+    <section class="card">
+      <h2>HTTP API</h2>
+      <p class="muted">Expose typed actions to software on this host. Off by default. Every action requires a Bearer access token created below; tokens are stored only as hashes and shown once.</p>
+      <div class="field">
+        <label class="chk"><input type="checkbox" id="api-enabled"> Enable HTTP API</label>
+      </div>
+      <div class="grid">
+        <div class="field"><label>Listen interface (IP address)</label><input id="api-address" placeholder="127.0.0.1"><div class="hint">Default 127.0.0.1. A non-loopback bind uses plain HTTP and exposes tokens on the network.</div></div>
+        <div class="field"><label>Port (1-65535)</label><input id="api-port" placeholder="8008"></div>
+      </div>
+      <div id="api-warning" class="banner hidden"></div>
+      <div class="savebar"><button id="api-apply" class="primary">Apply HTTP API settings</button><div id="api-settings-msg" class="status muted"></div></div>
+      <div id="api-status" class="api-status"></div>
+      <div id="api-docs-row" class="muted mt10 hidden">Swagger UI: <a id="api-docs-link" href="/api/docs" target="_blank" rel="noopener noreferrer">/api/docs</a></div>
+    </section>
+    <section class="card">
+      <div class="row">
+        <h2 class="h0">Access tokens</h2>
+        <button id="api-create-token" class="primary">Create access token</button>
+      </div>
+      <p class="muted">Each token authorizes every action on this server's API. Labels are not secret. Revocation takes effect immediately.</p>
+      <table>
+        <thead><tr><th>Label</th><th>Token ID</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+        <tbody id="api-tokens-body"><tr><td colspan="5" class="muted">loading…</td></tr></tbody>
+      </table>
+      <div class="row mt10"><button id="api-all-logs">View all API requests</button></div>
+    </section>
+  </section>
+
   <!-- Advanced -->
   <section id="tab-advanced" class="tab">
     <section class="card">
@@ -228,6 +262,14 @@
     (503) until it is restored.
   </div>
 </footer>
+
+<div id="api-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+  <div class="modal-box">
+    <div class="row"><h2 id="api-modal-title" class="h0"></h2><button id="api-modal-close" class="small" type="button" aria-label="Close">Close</button></div>
+    <div id="api-modal-body" class="modal-body"></div>
+    <div id="api-modal-actions" class="modal-actions"></div>
+  </div>
+</div>
 
 <script src="/app.js"></script>
 </body>

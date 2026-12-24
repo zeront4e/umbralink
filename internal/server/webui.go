@@ -295,6 +295,11 @@ func (s *Server) startWebUI() {
 	mux.HandleFunc("/api/join-path/regenerate", s.handleWebUIJoinRegenerate)
 	mux.HandleFunc("/api/status", s.handleWebUIStatus)
 	mux.HandleFunc("/api/logs", s.handleWebUILogs)
+	mux.HandleFunc("/api/http-api", s.handleWebUIHTTPAPI)
+	mux.HandleFunc("/api/http-api/settings", s.handleWebUIHTTPAPISettings)
+	mux.HandleFunc("/api/http-api/tokens", s.handleWebUIHTTPAPITokens)
+	mux.HandleFunc("/api/http-api/tokens/revoke", s.handleWebUIHTTPAPIRevoke)
+	mux.HandleFunc("/api/http-api/logs", s.handleWebUIHTTPAPILogs)
 	mux.HandleFunc("/api/join-requests", s.handleWebUIJoinRequests)
 	mux.HandleFunc("/api/join-requests/approve", s.handleWebUIJoinApprove)
 	mux.HandleFunc("/api/join-requests/reject", s.handleWebUIJoinReject)
@@ -323,8 +328,10 @@ func (s *Server) startWebUI() {
 		},
 	}
 
+	webUISrv := s.webui.srv
+
 	go func() {
-		if err := s.webui.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := webUISrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.log.Printf("web UI server: %v", err)
 		}
 	}()
