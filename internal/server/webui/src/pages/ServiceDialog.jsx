@@ -1,0 +1,326 @@
+import { useRef, useState } from 'preact/hooks';
+import {
+  clone, iconDataUrl, serviceOwnerOptions, uniqueClientNames, validateService,
+} from '../utils.js';
+import { Callout, Field, Icon, Modal } from '../ui.jsx';
+
+var formSeq = 0;
+var MAX_ICON_BYTES = 256 * 1024;
+var MAX_ICON_DIM = 512;
+
+function readFileAsDataURL(file) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () { resolve(String(reader.result || '')); };
+    reader.onerror = function () { reject(new Error('Could not read the selected file.')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function checkImage(dataUrl) {
+  return new Promise(function (resolve, reject) {
+    var img = new Image();
+    img.onload = function () {
+      if (!img.naturalWidth || !img.naturalHeight) {
+        reject(new Error('The selected file is not a readable PNG image.'));
+        return;
+      }
+      if (img.naturalWidth > MAX_ICON_DIM || img.naturalHeight > MAX_ICON_DIM) {
+        reject(new Error('The icon must be at most ' + MAX_ICON_DIM + '×' + MAX_ICON_DIM + ' pixels.'));
+        return;
+      }
+      resolve();
+    };
+    img.onerror = function () { reject(new Error('The selected file is not a valid PNG image.')); };
+    img.src = dataUrl;
+  });
+}
+
+export function ServiceDialog(props) {
+  var cfg = props.cfg;
+  var isEdit = props.mode === 'edit';
+  var [draft, setDraft] = useState(function () { return clone(props.service); });
+  var [errors, setErrors] = useState({});
+  var [iconBusy, setIconBusy] = useState(false);
+  var formIdRef = useRef(null);
+  if (!formIdRef.current) formIdRef.current = 'service-form-' + (++formSeq);
+  var radioName = 'service-access-' + formSeq;
+  var serverName = props.serverName;
+  var clientNames = uniqueClientNames(cfg);
+  var unnamedClients = (cfg.clients || []).filter(function (c) { return !String(c.name || '').trim(); }).length;
+  var ownerOptions = serviceOwnerOptions(cfg, serverName);
+  if (draft.owner && ownerOptions.indexOf(draft.owner) < 0) ownerOptions = [draft.owner].concat(ownerOptions);
+
+  function patch(fn) {
+    setDraft(function (prev) {
+      var next = clone(prev);
+      fn(next);
+      return next;
+    });
+    setErrors(function (prev) {
+      var next = Object.assign({}, prev);
+      ['name', 'owner', 'description', 'ports', 'access', 'icon'].forEach(function (k) { delete next[k]; });
+      return next;
+    });
+  }
+
+  function setPort(index, field, value) {
+    patch(function (d) {
+      if (field === 'port') {
+        var n = parseInt(value, 10);
+        d.ports[index].port = isNaN(n) ? 0 : n;
+      } else {
+        d.ports[index].protocol = value;
+      }
+    });
+  }
+
+  function addPort() {
+    patch(function (d) { d.ports.push({ port: 0, protocol: 'tcp' }); });
+  }
+
+  function removePort(index) {
+    patch(function (d) { d.ports.splice(index, 1); });
+  }
+
+  function setAccessAll(all) {
+    patch(function (d) { d['access-all'] = all; });
+  }
+
+  function toggleClient(name, checked) {
+    patch(function (d) {
+      var list = d['access-clients'] || [];
+      if (checked && list.indexOf(name) < 0) list.push(name);
+      if (!checked) list = list.filter(function (n) { return n !== name; });
+      d['access-clients'] = list;
+    });
+  }
+
+  async function onIconFile(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.type && file.type !== 'image/png') {
+      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'Choose a PNG image.' }); });
+      return;
+    }
+    if (file.size > MAX_ICON_BYTES) {
+      setErrors(function (prev) { return Object.assign({}, prev, { icon: 'The icon file must be 256 KiB or smaller.' }); });
+      return;
+    }
+    setIconBusy(true);
+    try {
+      var dataUrl = await readFileAsDataURL(file);
+      await checkImage(dataUrl);
+      var comma = dataUrl.indexOf(',');
+      var b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+      if (b64.length > MAX_ICON_BYTES) {
+        throw new Error('The icon payload must be 256 KiB or smaller (the base64-encoded PNG).');
+      }
+      patch(function (d) { d.icon = b64; });
+    } catch (err) {
+      setErrors(function (prev) { return Object.assign({}, prev, { icon: err && err.message ? err.message : String(err) }); });
+    } finally {
+      setIconBusy(false);
+    }
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    var otherServices = (cfg.services || []).filter(function (_, i) { return i !== props.index; })
+      .map(function (s) { return { name: s.name, owner: s.owner }; });
+    var errs = validateService(draft, cfg, { clientNames: clientNames, otherServices: otherServices });
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    var cleaned = clone(draft);
+    cleaned.name = String(cleaned.name).trim();
+    cleaned.owner = String(cleaned.owner).trim();
+    cleaned['listen-address'] = String(cleaned['listen-address'] || '').trim();
+    cleaned.description = String(cleaned.description || '');
+    cleaned.ports = cleaned.ports.map(function (p) {
+      return { port: Number(p.port), protocol: String(p.protocol || 'tcp').toLowerCase() };
+    });
+    if (cleaned['access-all']) {
+      // Retain the previous selection so switching back to "Only selected
+      // clients" restores it, matching the behaviour of the old editor.
+    } else {
+      var seen = {};
+      cleaned['access-clients'] = (cleaned['access-clients'] || []).filter(function (n) {
+        if (seen[n]) return false;
+        seen[n] = true;
+        return true;
+      });
+    }
+    props.onApply(cleaned);
+  }
+
+  var selected = draft['access-clients'] || [];
+  var unknownSelected = selected.filter(function (n) { return clientNames.indexOf(n) < 0; });
+  var preview = iconDataUrl(draft.icon);
+  var owners = ownerOptions;
+  var footer = (
+    <>
+      <button type="button" onClick={props.onClose}>Cancel</button>
+      <button type="submit" form={formIdRef.current} className="primary" disabled={iconBusy}>
+        {isEdit ? 'Apply changes' : 'Add service'}
+      </button>
+    </>
+  );
+
+  return (
+    <Modal title={isEdit ? 'Edit service' : 'Add service'} size="wide" onClose={props.onClose} busy={iconBusy} footer={footer}>
+      <form id={formIdRef.current} onSubmit={submit} noValidate>
+        <div className="form-grid">
+          <Field label="Service name" htmlFor="svc-name" error={errors.name} hint="Lowercase letters, digits and hyphens.">
+            <input id="svc-name" value={draft.name || ''} placeholder="e.g. web" data-autofocus
+              className={errors.name ? 'input-error' : ''}
+              onInput={function (e) { patch(function (d) { d.name = e.target.value; }); }} />
+          </Field>
+          <Field label="Owner" htmlFor="svc-owner" error={errors.owner} hint="The server itself or a configured client.">
+            <select id="svc-owner" value={draft.owner || ''}
+              onInput={function (e) { patch(function (d) { d.owner = e.target.value; }); }}>
+              {owners.map(function (o) {
+                return <option key={o} value={o}>{o}{o === serverName ? ' (server)' : ''}</option>;
+              })}
+            </select>
+          </Field>
+        </div>
+
+        <Field label="Description" htmlFor="svc-description" error={errors.description}>
+          <input id="svc-description" value={draft.description || ''}
+            onInput={function (e) { patch(function (d) { d.description = e.target.value; }); }} />
+        </Field>
+
+        <Field label="Listen address" htmlFor="svc-listen" hint="Where the owner is reached locally. Leave empty for 127.0.0.1.">
+          <input id="svc-listen" value={draft['listen-address'] || ''} placeholder="127.0.0.1"
+            onInput={function (e) { patch(function (d) { d['listen-address'] = e.target.value; }); }} />
+        </Field>
+
+        <fieldset className={'plain-fieldset' + (errors.ports ? ' has-error' : '')}>
+          <legend>Ports</legend>
+          <div className="ports-editor">
+            {(draft.ports || []).map(function (p, i) {
+              return (
+                <div className="portrow" key={i}>
+                  <input type="number" min="1" max="65535" aria-label={'Port ' + (i + 1)}
+                    value={p.port ? String(p.port) : ''} placeholder="port"
+                    onInput={function (e) { setPort(i, 'port', e.target.value); }} />
+                  <select aria-label={'Protocol for port ' + (i + 1)} value={p.protocol === 'udp' ? 'udp' : 'tcp'}
+                    onInput={function (e) { setPort(i, 'protocol', e.target.value); }}>
+                    <option value="tcp">tcp</option>
+                    <option value="udp">udp</option>
+                  </select>
+                  <button type="button" className="small icon-button" aria-label={'Remove port ' + (i + 1)}
+                    onClick={function () { removePort(i); }}>
+                    <Icon name="trash" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" className="small" onClick={addPort}><Icon name="plus" /> Add port</button>
+          {errors.ports && <div className="field-error" role="alert">{errors.ports}</div>}
+        </fieldset>
+
+        <div className="field">
+          <label className="chk">
+            <input type="checkbox" checked={!!draft.http}
+              onChange={function (e) { patch(function (d) { d.http = e.target.checked; }); }} />
+            HTTP (web) service
+          </label>
+          <div className="hint">Links the service in the status table and adds a browser button in the client, opening it at &quot;http://&lt;ip&gt;:&lt;port&gt;&quot;.</div>
+        </div>
+
+        <fieldset className={'plain-fieldset' + (errors.access ? ' has-error' : '')}>
+          <legend>Access</legend>
+          <div className="accessmode">
+            <label className="chk">
+              <input type="radio" name={radioName} value="all" checked={!!draft['access-all']}
+                onChange={function () { setAccessAll(true); }} /> Everyone
+            </label>
+            <label className="chk">
+              <input type="radio" name={radioName} value="list" checked={!draft['access-all']}
+                onChange={function () { setAccessAll(false); }} /> Only selected clients
+            </label>
+          </div>
+
+          {!draft['access-all'] && (
+            <div className="access-clients-panel">
+              {clientNames.length === 0 ? (
+                <Callout kind="warning">
+                  <div>No named clients are configured yet. Add a client first, then select it here.</div>
+                  {unnamedClients > 0 && (
+                    <div className="mt6">There {unnamedClients === 1 ? 'is' : 'are'} {unnamedClients} unnamed client{unnamedClients === 1 ? '' : 's'} in the configuration.</div>
+                  )}
+                  {props.onGoClients && (
+                    <button type="button" className="small mt6" onClick={props.onGoClients}>Go to Clients</button>
+                  )}
+                  {unknownSelected.length > 0 && (
+                    <div className="access-clients mt6">
+                      {unknownSelected.map(function (name) {
+                        return (
+                          <label className="chk access-client unknown" key={'unknown-' + name}>
+                            <input type="checkbox" checked
+                              onChange={function (e) { toggleClient(name, e.target.checked); }} />
+                            <span>{name || '(empty name)'} <span className="pill warn">unknown client</span></span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Callout>
+              ) : (
+                <>
+                  <div className="access-clients" role="group" aria-label="Clients allowed to access this service">
+                    {clientNames.map(function (name) {
+                      var checked = selected.indexOf(name) >= 0;
+                      return (
+                        <label className="chk access-client" key={name}>
+                          <input type="checkbox" checked={checked}
+                            onChange={function (e) { toggleClient(name, e.target.checked); }} />
+                          <span>{name}</span>
+                        </label>
+                      );
+                    })}
+                    {unknownSelected.map(function (name) {
+                      return (
+                        <label className="chk access-client unknown" key={'unknown-' + name}>
+                          <input type="checkbox" checked
+                            onChange={function (e) { toggleClient(name, e.target.checked); }} />
+                          <span>{name || '(empty name)'} <span className="pill warn">unknown client</span></span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {unnamedClients > 0 && (
+                    <div className="hint">{unnamedClients} unnamed client{unnamedClients === 1 ? '' : 's'} cannot be selected until renamed.</div>
+                  )}
+                </>
+              )}
+              {errors.access && <div className="field-error" role="alert">{errors.access}</div>}
+            </div>
+          )}
+          {draft['access-all'] && (
+            <div className="hint">Every connected client (and the server itself) can reach this service.</div>
+          )}
+        </fieldset>
+
+        <fieldset className={'plain-fieldset' + (errors.icon ? ' has-error' : '')}>
+          <legend>Icon (PNG)</legend>
+          <div className="iconrow">
+            {preview
+              ? <img className="icon-preview" src={preview} alt="Current service icon" />
+              : <span className="icon-placeholder" aria-hidden="true"><Icon name="services" /></span>}
+            <input type="file" accept="image/png" onChange={onIconFile} disabled={iconBusy}
+              aria-label="Upload service icon" />
+            <button type="button" className="small" disabled={!draft.icon || iconBusy}
+              onClick={function () { patch(function (d) { d.icon = ''; }); }}>Clear</button>
+          </div>
+          <div className="hint">PNG, at most 256 KiB (base64 payload) and 512×512 pixels.</div>
+          {iconBusy && <div className="hint">Checking image…</div>}
+          {errors.icon && <div className="field-error" role="alert">{errors.icon}</div>}
+        </fieldset>
+      </form>
+    </Modal>
+  );
+}

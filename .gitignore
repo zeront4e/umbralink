@@ -21,6 +21,8 @@
 
 # Go workspace / tooling
 vendor/
+/internal/server/webui/node_modules/
+/internal/server/webui/.vitest/
 # Local Android build toolchain (JDK, NDK, SDK, fyne CLI)
 /third_party/
 

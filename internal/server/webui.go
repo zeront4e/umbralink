@@ -48,13 +48,13 @@ var webuiLogoPNG []byte
 // the 'unsafe-inline' exemption, which also disarms the policy against any
 // future injected style.
 //
-//go:embed webui.css
+//go:embed webui/dist/app.css
 var webuiCSS string
 
 // webuiJS is the page's application logic, served at /app.js. See webuiCSS
 // for why the script is kept outside the HTML.
 //
-//go:embed app.js
+//go:embed webui/dist/app.js
 var webuiJS string
 
 // webuiThemeJS restores the persisted light/dark mode before first paint.
@@ -62,7 +62,7 @@ var webuiJS string
 // localStorage and applied to <html> before the body renders, so a dark
 // default does not flash for light-mode users.
 //
-//go:embed app-theme.js
+//go:embed webui/dist/app-theme.js
 var webuiThemeJS string
 
 // webUI is the management interface for viewing and editing the server

@@ -338,5 +338,5 @@ generated operation.
   UI management endpoints for settings, tokens and logs.
 - `internal/ui/httpapi.go` and `internal/ui/httpapisettings.go`: client status
   snapshot, API lifecycle and Fyne settings UI.
-- `internal/server/app.js` and `internal/server/webui.html`: server web UI tab
+- `internal/server/webui/src/pages/HttpApiPage.jsx` and `internal/server/webui.html`: server web UI tab
   and modals.
