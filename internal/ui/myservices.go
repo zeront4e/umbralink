@@ -24,6 +24,9 @@ import (
 func (a *App) buildMyServicesTab() {
 	a.myServicesBody = newWrapStack(8)
 
+	body, scroll := marginsScroll(a.myServicesBody)
+	a.myServicesScroll = scroll
+
 	a.myServicesTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
 			widget.NewLabelWithStyle("My services", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -34,7 +37,7 @@ func (a *App) buildMyServicesTab() {
 			widget.NewSeparator(),
 		)),
 		nil, nil, nil,
-		container.NewPadded(marginsScroll(a.myServicesBody)),
+		container.NewPadded(body),
 	)
 
 	a.buildMyServicesList()

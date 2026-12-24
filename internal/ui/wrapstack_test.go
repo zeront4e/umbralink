@@ -124,6 +124,46 @@ func TestScrollInputForwardsWheelAndVerticalDrag(t *testing.T) {
 	}
 }
 
+// TestMyServicesTabUsesSingleScroll guards the duplicated-row bug: passing
+// marginsScroll's two return values straight into variadic NewPadded embedded
+// both the themed wrapper and the raw scroll, painting every row twice.
+func TestMyServicesTabUsesSingleScroll(t *testing.T) {
+	a := newTestApp(t)
+	a.buildMyServicesTab()
+
+	if a.myServicesScroll == nil {
+		t.Fatal("my-services scroll handle not recorded")
+	}
+
+	scrollCount := 0
+
+	var walk func(o fyne.CanvasObject)
+	walk = func(o fyne.CanvasObject) {
+		if o == fyne.CanvasObject(a.myServicesScroll) {
+			scrollCount++
+		}
+
+		if w, ok := o.(fyne.Widget); ok {
+			for _, ro := range test.WidgetRenderer(w).Objects() {
+				walk(ro)
+			}
+
+			return
+		}
+
+		if c, ok := o.(*fyne.Container); ok {
+			for _, ch := range c.Objects {
+				walk(ch)
+			}
+		}
+	}
+	walk(a.myServicesTab)
+
+	if scrollCount != 1 {
+		t.Fatalf("my-services scroll appears %d times in the tab tree, want 1", scrollCount)
+	}
+}
+
 // TestMyServicesEmptyRenderDoesNotDuplicate guards the stale-child bug where
 // rebuilding the empty list left two overlapping "(none)" labels on screen.
 func TestMyServicesEmptyRenderDoesNotDuplicate(t *testing.T) {
