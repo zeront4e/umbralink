@@ -30,11 +30,13 @@ import (
 
 	"github.com/zeront4e/umbralink/internal/client"
 	"github.com/zeront4e/umbralink/internal/httpapi"
+	"github.com/zeront4e/umbralink/internal/instance"
 	"github.com/zeront4e/umbralink/internal/logbook"
 	"github.com/zeront4e/umbralink/internal/platform"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
 	"github.com/zeront4e/umbralink/internal/servicenotify"
+	"github.com/zeront4e/umbralink/internal/shortcut"
 	"github.com/zeront4e/umbralink/internal/version"
 )
 
@@ -91,6 +93,13 @@ type Options struct {
 	// RequireVerified, when non-nil, overrides the persisted strict-mode
 	// setting (the -require-verified CLI flag).
 	RequireVerified *bool
+
+	// Profile is the absolute client data directory chosen by a native
+	// shortcut. Empty uses the normal data-directory resolution.
+	Profile string
+	// ShortcutID is the service shortcut this process was launched to open.
+	// A second process forwards it to the running client instead.
+	ShortcutID string
 }
 
 // App is the running GUI application.
@@ -179,6 +188,13 @@ type App struct {
 	// must never touch the state of the session that replaced it).
 	keeper     *client.Keeper
 	sessionGen int
+	// Native service shortcuts and their activation queue.
+	shortcutStore  *shortcut.Store
+	shortcutNative shortcut.Native
+	shortcutQueue  chan string
+	shortcutInst   *instance.Owner
+	lastConnectErr error
+
 	// foreground tracks the Fyne lifecycle state. The idle cutoff only runs
 	// while the app is in the background, where the battery savings matter.
 	foreground bool
@@ -291,35 +307,73 @@ func Run(opts Options) error {
 		a.logger = log.New(os.Stderr, "[umbralink-ui] ", log.LstdFlags)
 	}
 
-	// The data directory (default, or the user-chosen one recorded there)
-	// holds the identity, server list, services and preferences.
-	baseDir, err := client.BaseDir()
+	var dataDir string
 
+	if opts.Profile != "" {
+		// A native shortcut starts umbralink with the profile that created it
+		// (data directories are relocatable, so the current pointer is not
+		// authoritative for an old shortcut).
+		abs, err := filepath.Abs(opts.Profile)
+		if err != nil {
+			return fmt.Errorf("resolve shortcut profile: %w", err)
+		}
+
+		if err := os.MkdirAll(abs, 0o700); err != nil {
+			return fmt.Errorf("create shortcut profile: %w", err)
+		}
+
+		dataDir = abs
+	} else {
+		// The data directory (default, or the user-chosen one recorded there)
+		// holds the identity, server list, services and preferences.
+		baseDir, err := client.BaseDir()
+
+		if err != nil {
+			return err
+		}
+
+		// Create the default directory before reading the pointer: it is only
+		// created 0700 at the first save, so without this a first run would leave
+		// it (and the pointer inside it) at the process umask.
+		if err := os.MkdirAll(baseDir, 0o700); err != nil {
+			return err
+		}
+
+		dataDir, err = client.DataDir()
+
+		if err != nil {
+			return err
+		}
+
+		// The pointer is plain text in a directory that is not private yet, so
+		// verify the chain it resolves to is ours before any store is opened.
+		dataDir, err = trustedDataDir(a.logger, baseDir, dataDir)
+
+		if err != nil {
+			return err
+		}
+	}
+
+	owner, err := instance.Acquire(dataDir)
 	if err != nil {
 		return err
 	}
 
-	// Create the default directory before reading the pointer: it is only
-	// created 0700 at the first save, so without this a first run would leave
-	// it (and the pointer inside it) at the process umask.
-	if err := os.MkdirAll(baseDir, 0o700); err != nil {
-		return err
+	if owner == nil {
+		// The GUI is single-instance per profile. A shortcut activation is
+		// handed to the running instance; an ordinary second launch exits.
+		if opts.ShortcutID != "" {
+			if err := instance.Forward(dataDir, opts.ShortcutID); err != nil {
+				return err
+			}
+		}
+
+		return nil
 	}
 
-	dataDir, err := client.DataDir()
+	defer owner.Close()
 
-	if err != nil {
-		return err
-	}
-
-	// The pointer is plain text in a directory that is not private yet, so
-	// verify the chain it resolves to is ours before any store is opened.
-	dataDir, err = trustedDataDir(a.logger, baseDir, dataDir)
-
-	if err != nil {
-		return err
-	}
-
+	a.shortcutInst = owner
 	a.dataDir = dataDir
 
 	identityPath := opts.IdentityPath
@@ -369,6 +423,18 @@ func Run(opts Options) error {
 	a.services = svcs
 	a.settings = settings
 	a.trust = trust
+
+	a.shortcutStore = shortcut.NewStore(filepath.Join(dataDir, "shortcuts.json"))
+	exe, _ := os.Executable()
+	a.shortcutNative = shortcut.NewNative(shortcut.Launch{
+		Executable: exe,
+		Profile:    dataDir,
+		WorkDir:    dataDir,
+	})
+	a.shortcutQueue = make(chan string, 16)
+	if opts.ShortcutID != "" {
+		a.shortcutQueue <- opts.ShortcutID
+	}
 	a.svcStatus = make(map[string]bool)
 	a.warnedChanged = make(map[string]bool)
 
@@ -462,7 +528,12 @@ func Run(opts Options) error {
 	a.foreground = true
 	a.mu.Unlock()
 	if l := a.fyneApp.Lifecycle(); l != nil {
-		l.SetOnEnteredForeground(func() { a.setAppForeground(true) })
+		l.SetOnEnteredForeground(func() {
+			a.setAppForeground(true)
+			// A returning Android user may just have confirmed a pinned
+			// shortcut in the launcher; refresh its action label/state.
+			a.refreshShortcutRows()
+		})
 		l.SetOnExitedForeground(func() { a.setAppForeground(false) })
 	}
 
@@ -492,6 +563,12 @@ func Run(opts Options) error {
 	// Keep the Log tab live while the app runs (a no-op while it is not the
 	// selected tab).
 	go a.logRefreshLoop()
+
+	// Native shortcut activations: the first one may have started this
+	// process; later ones arrive through the single-instance endpoint.
+	go a.forwardShortcutRequests()
+	go a.forwardPlatformShortcutRequests()
+	go a.shortcutLoop()
 
 	a.win.ShowAndRun()
 
@@ -1172,6 +1249,11 @@ func (a *App) startClient(entry *client.ServerEntry, id *client.Identity, quiet 
 	cancel()
 
 	if err != nil {
+		a.mu.Lock()
+		if a.sessionGen == gen {
+			a.lastConnectErr = err
+		}
+		a.mu.Unlock()
 		a.reportConnectFailure(err, quiet)
 
 		return

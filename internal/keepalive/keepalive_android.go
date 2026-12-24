@@ -34,6 +34,7 @@ int ka_runtime_available(void);
 int ka_camera_capture(const char *out_path, int timeout_ms, char *errbuf, size_t errbuf_len);
 int ka_open_url(const char *url, char *errbuf, size_t errbuf_len);
 int ka_notify(const char *title, const char *message, const char *icon, const char *small_icon, const char *sound, const char *marker, const char *url, int notif_id, char *errbuf, size_t errbuf_len);
+int ka_shortcut_command(const char *cmd, const char *id, const char *label, const char *icon, const char *profile, char *errbuf, size_t errbuf_len);
 */
 import "C"
 
@@ -254,4 +255,36 @@ func Notify(n Notification) error {
 		}
 		return errors.New(msg)
 	}
+}
+
+// ShortcutCommand asks the Java shortcut bridge to pin or remove a native
+// launcher shortcut. cmd is "pin" or "remove".
+func ShortcutCommand(cmd, id, label, iconPath, profile string) error {
+	mu.Lock()
+	defer mu.Unlock()
+
+	ccmd := C.CString(cmd)
+	defer C.free(unsafe.Pointer(ccmd))
+	cid := C.CString(id)
+	defer C.free(unsafe.Pointer(cid))
+	clabel := C.CString(label)
+	defer C.free(unsafe.Pointer(clabel))
+	cicon := C.CString(iconPath)
+	defer C.free(unsafe.Pointer(cicon))
+	cprofile := C.CString(profile)
+	defer C.free(unsafe.Pointer(cprofile))
+
+	errbuf := make([]C.char, 512)
+	rc := C.ka_shortcut_command(ccmd, cid, clabel, cicon, cprofile, &errbuf[0], C.size_t(len(errbuf)))
+	if int(rc) == -1 {
+		return ErrNoRuntime
+	}
+	if int(rc) != 0 {
+		msg := C.GoString(&errbuf[0])
+		if msg == "" {
+			msg = "shortcut bridge failed"
+		}
+		return errors.New(msg)
+	}
+	return nil
 }

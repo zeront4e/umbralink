@@ -263,7 +263,7 @@ func (a *App) showServiceNotificationsDialog(owner, service string) {
 	soundFile := a.notifyServiceSounds[key]
 	a.mu.Unlock()
 
-	muteCheck := widget.NewCheck("Mute notifications from this service", nil)
+	muteCheck := widget.NewCheck("Mute notifications", nil)
 	muteCheck.SetChecked(muted)
 	muteCheck.OnChanged = func(b bool) {
 		a.mu.Lock()
@@ -321,18 +321,29 @@ func (a *App) showServiceNotificationsDialog(owner, service string) {
 		})
 	})
 
-	body := container.NewVBox(
-		wrappingLabel("Notifications for service "+owner+"/"+service+". Muting discards notifications for this service silently. A custom sound overrides the global and service sounds for this service on this device."),
+	// Keep every control width-bounded. A wrapped description, a short
+	// check label and vertically stacked (full-width) buttons prevent the
+	// modal from acquiring a horizontal minimum width on a phone. The body
+	// uses newWrapStack so wrapped text is measured at the real dialog width
+	// before the next control is placed below it.
+	body := stackWith(newWrapStack(8),
+		wrappingLabelWithStyle(owner+"/"+service, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		wrappingLabel("Muting discards notifications for this service silently. A custom sound overrides the global and service sounds for this service on this device."),
 		muteCheck,
 		soundLabel,
-		container.NewHBox(chooseBtn, clearBtn),
+		chooseBtn,
+		clearBtn,
 	)
 
-	scroll := container.NewVScroll(body)
+	contentWidth := dialogWidth(a.win) - dialogContentPadding
+	scroll := container.NewVScroll(newMaxWidthContent(body, contentWidth))
+	scroll.Direction = container.ScrollVerticalOnly
 
-	d := dialog.NewCustom("Notifications · "+owner+"/"+service, "Close", shadowlessScroll(scroll), a.win)
+	// The service name lives in the wrapped body, not in the dialog title:
+	// a long title cannot wrap and would widen the modal off a phone screen.
+	d := dialog.NewCustom("Notifications", "Close", shadowlessScroll(scroll), a.win)
+	fitScrollDialogToCanvas(a.win, d, scroll, body)
 	d.Show()
-	fitDialogToCanvas(a.win, d, scroll, 320)
 }
 
 func serviceSoundSummary(filename string) string {

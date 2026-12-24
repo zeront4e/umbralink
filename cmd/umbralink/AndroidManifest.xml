@@ -102,6 +102,28 @@
 		<!-- The UI is designed for the portrait/compact layout; locking the
 		     orientation prevents Android from rotating the activity into a
 		     landscape layout the app does not support. -->
+		<!-- Java bridge for pinned service shortcuts. The C side starts the
+		     bridge with an implicit private action (signature permission); the
+		     launcher starts ShortcutLaunchActivity through an explicit intent
+		     in the pinned ShortcutInfo, so that activity is exported without a
+		     signature permission. Neither has an intent filter, so web pages
+		     cannot reach them. Both must precede GoNativeActivity. -->
+		<activity android:name=".ShortcutBridgeActivity"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar">
+			<intent-filter>
+				<action android:name="io.umbralink.action.SHORTCUT" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</activity>
+		<activity android:name=".ShortcutLaunchActivity"
+			android:exported="true"
+			android:noHistory="true"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+		<receiver android:name=".ShortcutBridgeActivity$ShortcutPinReceiver"
+			android:exported="false" />
+
 		<activity android:name="org.golang.app.GoNativeActivity"
 			android:label="umbralink"
 			android:screenOrientation="portrait"

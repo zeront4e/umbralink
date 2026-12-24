@@ -2093,3 +2093,117 @@ void ka_deactivate(void) {
 
 	ka_done(vm, env, attached);
 }
+
+/* --- service shortcuts -------------------------------------------------
+ *
+ * The native shortcut bridge (ShortcutBridgeActivity, classes2.dex) asks
+ * ShortcutManager to pin/remove a launcher icon. It is started through the
+ * same verified action-intent path as the FGS trampoline because the
+ * attached JNI goroutine cannot call ShortcutManager directly.
+ */
+#define SHORTCUT_ACTION "io.umbralink.action.SHORTCUT"
+#define SHORTCUT_EXTRA_CMD "io.umbralink.extra.SHORTCUT_CMD"
+#define SHORTCUT_EXTRA_ID "io.umbralink.extra.SHORTCUT_ID"
+#define SHORTCUT_EXTRA_LABEL "io.umbralink.extra.SHORTCUT_LABEL"
+#define SHORTCUT_EXTRA_ICON "io.umbralink.extra.SHORTCUT_ICON"
+#define SHORTCUT_EXTRA_PROFILE "io.umbralink.extra.PROFILE"
+
+static int shortcut_command_launch(JNIEnv *env, const char *cmd, const char *id,
+	const char *label, const char *icon, const char *profile,
+	char *err, size_t errlen) {
+
+	jobject ctx = app_context(env);
+	if (ctx == NULL) {
+		snprintf(err, errlen, "could not obtain the application context");
+		return -2;
+	}
+
+	jclass ctxClass = find_class(env, "android/content/Context");
+	jclass intentClass = find_class(env, "android/content/Intent");
+	if (ctxClass == NULL || intentClass == NULL) {
+		snprintf(err, errlen, "Android runtime classes not found (Context, Intent)");
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	jmethodID intentInit = find_method(env, intentClass, "<init>", "(Ljava/lang/String;)V");
+	jmethodID putExtraSS = find_method(env, intentClass, "putExtra",
+		"(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+	jmethodID addFlags = find_method(env, intentClass, "addFlags", "(I)Landroid/content/Intent;");
+	jmethodID startActivity = find_method(env, ctxClass, "startActivity", "(Landroid/content/Intent;)V");
+
+	if (intentInit == NULL || putExtraSS == NULL || addFlags == NULL || startActivity == NULL) {
+		snprintf(err, errlen, "Android runtime methods not found (Intent/Context)");
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	jstring action = (*env)->NewStringUTF(env, SHORTCUT_ACTION);
+	jobject intent = (*env)->NewObject(env, intentClass, intentInit, action);
+	if (action != NULL) {
+		(*env)->DeleteLocalRef(env, action);
+	}
+	if (intent == NULL) {
+		snprintf(err, errlen, "could not create the shortcut intent");
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	const char *keys[] = {SHORTCUT_EXTRA_CMD, SHORTCUT_EXTRA_ID, SHORTCUT_EXTRA_LABEL, SHORTCUT_EXTRA_ICON, SHORTCUT_EXTRA_PROFILE};
+	const char *vals[] = {cmd, id, label, icon, profile};
+	for (int i = 0; i < 5; i++) {
+		if (vals[i] == NULL || vals[i][0] == '\0') {
+			continue;
+		}
+		jstring k = (*env)->NewStringUTF(env, keys[i]);
+		jstring v = new_string_utf8(env, vals[i]);
+		if (k != NULL && v != NULL) {
+			(*env)->CallObjectMethod(env, intent, putExtraSS, k, v);
+			(*env)->ExceptionClear(env);
+		}
+		if (k != NULL) (*env)->DeleteLocalRef(env, k);
+		if (v != NULL) (*env)->DeleteLocalRef(env, v);
+	}
+
+	(*env)->CallObjectMethod(env, intent, addFlags, FGS_FLAG_NEW_TASK);
+	(*env)->ExceptionClear(env);
+	(*env)->CallVoidMethod(env, ctx, startActivity, intent);
+	if ((*env)->ExceptionOccurred(env) != NULL) {
+		cam_exception(env, err, errlen, "launch the shortcut bridge");
+	}
+
+	(*env)->DeleteLocalRef(env, intent);
+	(*env)->DeleteLocalRef(env, ctxClass);
+	(*env)->DeleteLocalRef(env, intentClass);
+	(*env)->DeleteLocalRef(env, ctx);
+
+	return err[0] == '\0' ? 0 : -2;
+}
+
+int ka_shortcut_command(const char *cmd, const char *id, const char *label,
+	const char *icon, const char *profile, char *errbuf, size_t errbuf_len) {
+	char err[256];
+	err[0] = '\0';
+
+	JavaVM *vm = NULL;
+	int attached = 0;
+	JNIEnv *env = ka_env(&vm, &attached);
+	if (env == NULL) {
+		if (errbuf != NULL && errbuf_len > 0) {
+			snprintf(errbuf, errbuf_len, "Android runtime (JavaVM) not available");
+		}
+		return -1;
+	}
+
+	int rc = shortcut_command_launch(env, cmd, id, label, icon, profile, err, sizeof err);
+	ka_done(vm, env, attached);
+
+	if (rc != 0 && errbuf != NULL && errbuf_len > 0) {
+		snprintf(errbuf, errbuf_len, "%s", err);
+	}
+	return rc;
+}

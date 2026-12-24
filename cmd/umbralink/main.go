@@ -44,6 +44,8 @@ func main() {
 		runKeygen(args[1:])
 	case "peers":
 		runPeers(args[1:])
+	case "shortcut-open":
+		runShortcutOpen(args[1:])
 	case "version", "--version", "-v":
 		fmt.Printf("%s %s\n", version.Name, version.Version)
 	case "help", "--help", "-h":

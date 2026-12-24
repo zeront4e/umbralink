@@ -212,6 +212,8 @@ func (a *App) refreshSettingsTab() {
 
 	a.buildNotificationSettingsSection()
 
+	a.buildShortcutSettingsSection()
+
 	a.buildHTTPAPISection()
 
 	stackAdd(a.settingsBody, widget.NewSeparator())

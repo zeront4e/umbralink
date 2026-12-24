@@ -361,3 +361,37 @@ func TestServerRowContentInsetFromCardSurface(t *testing.T) {
 
 	check("compact")
 }
+
+// TestNotificationModalFitsCanvasWidth guards the notification settings
+// modal against the phone overflow bug: its long service name, wrapping body,
+// check label and buttons must stay inside the dialog width, with no HBox
+// pinning an oversized minimum width.
+func TestNotificationModalFitsCanvasWidth(t *testing.T) {
+	fyneApp := test.NewApp()
+
+	win := fyneApp.NewWindow("test")
+	win.Show()
+	win.Resize(fyne.NewSize(384, 823))
+	_ = win.Canvas().Capture()
+
+	a := &App{win: win}
+	owner := strings.Repeat("a-very-long-owner-name-", 3)
+	service := strings.Repeat("a-very-long-service-name-", 3)
+	a.showServiceNotificationsDialog(owner, service)
+
+	_ = win.Canvas().Capture()
+
+	popup := findDialogPopup(win)
+	if popup == nil {
+		t.Fatal("dialog popup not found in the overlay")
+	}
+	defer popup.Hide()
+
+	want := dialogWidth(win)
+	if got := popup.Size().Width; got > want {
+		t.Fatalf("popup width = %v, want <= %v (the dialog width) - the notification modal must not overflow horizontally", got, want)
+	}
+	if got := popup.Position().X; got <= 0 {
+		t.Fatalf("popup x = %v, want > 0 (centered, not clipped at the left edge)", got)
+	}
+}

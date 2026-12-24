@@ -167,12 +167,18 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 	objects = append(objects, serviceStatusLabel(statusKey, svcStatus))
 	objects = append(objects, a.serverConfigStatusLabel(svc.Name))
 
+	defaultURL := ""
 	if svc.HTTP {
 		// Own services are reached locally (this client binds no
 		// listener at its own peer IP), so the browser URL is 127.0.0.1.
 		// The HBox wrapper keeps the button left-aligned (a VBox would
 		// center it in the wide row).
-		objects = append(objects, container.NewHBox(a.browserButton(localServiceURL(svc))))
+		defaultURL = localServiceURL(svc)
+		objects = append(objects, container.NewHBox(a.browserButton(defaultURL)))
+	}
+
+	for _, obj := range a.shortcutRowButtons(a.shortcutRefForLocal(svc.Name), svc.Name, svc.Icon, defaultURL) {
+		objects = append(objects, obj)
 	}
 
 	// Icon-only in the compact layout (as the server rows are), so the name

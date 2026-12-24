@@ -142,13 +142,16 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 		ports = append(ports, fmt.Sprintf("%s:%d/%s", peer.LocalIP, p.Port, p.Protocol))
 	}
 
-	text := strings.Join(ports, ", ") + " - " + svc.Name
-
-	if svc.Description != "" {
-		text += " - " + svc.Description
+	// Lead with the service name in bold. Addresses and description stay
+	// regular text below it so the name reads as the heading, not as a suffix
+	// of the address line (and not smaller than the action buttons).
+	objects := []fyne.CanvasObject{
+		wrappingLabelWithStyle(svc.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		wrappingLabel(strings.Join(ports, ", ")),
 	}
-
-	objects := []fyne.CanvasObject{wrappingLabel(text)}
+	if svc.Description != "" {
+		objects = append(objects, wrappingLabel(svc.Description))
+	}
 
 	// A status label is more useful than a wordless icon and leaves the row's
 	// width to the service text and actions.
@@ -181,6 +184,10 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 	})
 	notifBtn.Importance = widget.LowImportance
 	objects = append(objects, container.NewHBox(notifBtn))
+
+	for _, obj := range a.shortcutRowButtons(a.shortcutRefForPeer(peer, svc.Name), svc.Name, svc.Icon, shortcutDefaultURL(peer, svc, self)) {
+		objects = append(objects, obj)
+	}
 
 	content := stackWith(newWrapStack(5), objects...)
 

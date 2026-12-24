@@ -340,6 +340,14 @@ func laCogIcon() fyne.Resource { return laIcon("la-cog", laCogSVG) }
 // laGlobeIcon is the "open in browser" action for an HTTP service.
 func laGlobeIcon() fyne.Resource { return laIcon("la-globe", laGlobeSVG) }
 
+//go:embed icons/external-link-alt-solid.svg
+var laExternalLinkSVG []byte
+
+// laExternalLinkIcon is the native service shortcut action.
+func laExternalLinkIcon() fyne.Resource {
+	return laIcon("la-external-link-alt", laExternalLinkSVG)
+}
+
 // laDotIcon is a filled status dot (peer online/offline, service status).
 func laDotIcon() fyne.Resource { return laIcon("la-dot", laDotSVG) }
 
