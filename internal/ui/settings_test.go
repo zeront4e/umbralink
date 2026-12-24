@@ -108,14 +108,18 @@ func TestSettingsFileRowsStackPathBelowLabel(t *testing.T) {
 	rows := 0
 
 	for _, o := range a.settingsBody.Objects {
-		row, ok := o.(*fyne.Container)
+		var children []fyne.CanvasObject
+		switch row := o.(type) {
+		case *fyne.Container:
+			children = row.Objects
+		}
 
-		if !ok || len(row.Objects) != 2 {
+		if len(children) != 2 {
 			continue
 		}
 
-		name, nameOK := row.Objects[0].(*widget.Label)
-		path, pathOK := row.Objects[1].(*widget.Label)
+		name, nameOK := children[0].(*widget.Label)
+		path, pathOK := children[1].(*widget.Label)
 
 		if !nameOK || !pathOK || !strings.HasSuffix(path.Text, ".json") {
 			continue

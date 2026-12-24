@@ -11,7 +11,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/zeront4e/umbralink/internal/platform"
@@ -37,7 +36,10 @@ func iconImage(b64 string) fyne.CanvasObject {
 // loopback address that reaches each of their services. This client's own
 // services live in the "My services" tab.
 func (a *App) buildServicesTab() {
-	a.servicesBody = container.NewVBox()
+	a.servicesBody = newWrapStack(8)
+
+	body, scroll := marginsScroll(a.servicesBody)
+	a.servicesScroll = scroll
 
 	a.servicesTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
@@ -46,7 +48,7 @@ func (a *App) buildServicesTab() {
 			widget.NewSeparator(),
 		)),
 		nil, nil, nil,
-		container.NewPadded(marginsScroll(a.servicesBody)),
+		container.NewPadded(body),
 	)
 }
 
@@ -56,6 +58,14 @@ func (a *App) buildServicesTab() {
 // managed in the "My services" tab. UI thread.
 func (a *App) rebuildServicesContent(self string, top protocol.Topology, svcStatus map[string]bool) {
 	body := a.servicesBody
+	if a.servicesScroll != nil {
+		off := a.servicesScroll.Offset
+		defer func() {
+			body.Refresh()
+			a.servicesScroll.Refresh()
+			a.servicesScroll.ScrollToOffset(off)
+		}()
+	}
 	body.Objects = nil
 
 	a.mu.Lock()
@@ -65,8 +75,8 @@ func (a *App) rebuildServicesContent(self string, top protocol.Topology, svcStat
 	a.mu.Unlock()
 
 	if !connected {
-		body.Add(widget.NewLabelWithStyle("Not connected", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
-		body.Add(wrappingLabel("Connect to a server on the Servers tab to see the services the other members of the network expose."))
+		stackAdd(body, widget.NewLabelWithStyle("Not connected", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		stackAdd(body, wrappingLabel("Connect to a server on the Servers tab to see the services the other members of the network expose."))
 
 		return
 	}
@@ -94,29 +104,29 @@ func (a *App) rebuildServicesContent(self string, top protocol.Topology, svcStat
 		}
 
 		if added > 0 {
-			body.Add(widget.NewSeparator())
+			stackAdd(body, widget.NewSeparator())
 		}
 
 		added++
-		body.Add(a.peerHeader(peer))
+		stackAdd(body, a.peerHeader(peer))
 
 		if !peer.Online {
-			body.Add(widget.NewLabel("(offline - no services reachable)"))
+			stackAdd(body, widget.NewLabel("(offline - no services reachable)"))
 			continue
 		}
 
 		if len(peer.Services) == 0 {
-			body.Add(widget.NewLabel("(no services)"))
+			stackAdd(body, widget.NewLabel("(no services)"))
 			continue
 		}
 
 		for _, svc := range peer.Services {
-			body.Add(a.serviceRow(peer, svc, svcStatus, self))
+			stackAdd(body, a.serviceRow(peer, svc, svcStatus, self))
 		}
 	}
 
 	if added == 0 {
-		body.Add(wrappingLabel("No other members on this network yet."))
+		stackAdd(body, wrappingLabel("No other members on this network yet."))
 	}
 }
 
@@ -138,18 +148,11 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 		text += " - " + svc.Description
 	}
 
-	var icon fyne.CanvasObject = widget.NewIcon(laCogIcon())
-
-	if svc.Icon != "" {
-		if img := iconImage(svc.Icon); img != nil {
-			icon = img
-		}
-	}
-
-	// The address and name wrap so a long entry reflows within the narrow
-	// width instead of pinning the row's minimum (an unwrapping label in the
-	// border's center would pin the row at the full one-line text width).
 	objects := []fyne.CanvasObject{wrappingLabel(text)}
+
+	// A status label is more useful than a wordless icon and leaves the row's
+	// width to the service text and actions.
+	objects = append(objects, serviceStatusLabel(peer.ID+"/"+svc.Name, svcStatus))
 
 	if svc.HTTP {
 		// An HTTP service gets a browser button (a globe icon) that opens
@@ -179,27 +182,40 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 	notifBtn.Importance = widget.LowImportance
 	objects = append(objects, container.NewHBox(notifBtn))
 
-	return container.NewBorder(nil, nil, icon,
-		a.serviceStatusIcon(peer.ID+"/"+svc.Name, svcStatus),
-		container.NewVBox(objects...))
+	content := stackWith(newWrapStack(5), objects...)
+
+	// Only show an icon the service owner actually uploaded. The old default
+	// cog was visual noise and stole width from every row.
+	if svc.Icon != "" {
+		if img := iconImage(svc.Icon); img != nil {
+			return container.NewBorder(nil, nil, img, nil, content)
+		}
+	}
+
+	return content
 }
 
-// serviceStatusIcon renders a service's reachability: a green check for
-// reachable, a red cross for unreachable, and a plain (foreground) dot when
-// there is no report yet. The color carries the state (green = good, red =
-// bad, neutral = unknown).
-func (a *App) serviceStatusIcon(key string, svcStatus map[string]bool) *widget.Icon {
-	reachable, ok := svcStatus[key]
+// serviceStatusLabel renders a service's reachability as text, colouring the
+// state in the theme's success/error colours. Unknown (no report yet, e.g. a
+// UDP-only service) stays neutral.
+func serviceStatusLabel(key string, svcStatus map[string]bool) *widget.Label {
+	text := "Status: unknown"
+	importance := widget.MediumImportance
 
-	if !ok {
-		return widget.NewIcon(laDotIcon())
+	if reachable, ok := svcStatus[key]; ok {
+		if reachable {
+			text = "Status: online"
+			importance = widget.SuccessImportance
+		} else {
+			text = "Status: offline"
+			importance = widget.DangerImportance
+		}
 	}
 
-	if reachable {
-		return laColoredIcon("status-reachable", laCheckSVG, theme.ColorNameSuccess)
-	}
+	l := wrappingLabel(text)
+	l.Importance = importance
 
-	return laColoredIcon("status-unreachable", laTimesSVG, theme.ColorNameError)
+	return l
 }
 
 // browserButton is the "open in browser" button (a web/internet globe icon)

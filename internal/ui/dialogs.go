@@ -312,6 +312,21 @@ func fitDialogToCanvas(win fyne.Window, d dialog.Dialog,
 	d.Resize(fyne.NewSize(dialogWidth(win), h))
 }
 
+// fitScrollDialogToCanvas sizes a dialog whose scroll content is a wrapStack.
+// The body is first measured at the width the dialog will give it, so a short
+// message is not mistaken for a very tall one (measuring at width zero wraps
+// every word).
+func fitScrollDialogToCanvas(win fyne.Window, d dialog.Dialog,
+	scroll *container.Scroll, body *fyne.Container) {
+
+	w := dialogWidth(win) - dialogContentPadding
+	if w > 0 {
+		body.Resize(fyne.NewSize(w, 0))
+	}
+
+	fitDialogToCanvas(win, d, scroll, body.MinSize().Height)
+}
+
 // showFormDialog opens a modal form dialog over win: sized to a good share of
 // the window, laid out vertically (label above each input, so the input spans
 // the full dialog width instead of a two-column form stealing it with a
@@ -333,14 +348,24 @@ func fitDialogToCanvas(win fyne.Window, d dialog.Dialog,
 func showFormDialog(win fyne.Window, title, confirm, dismiss string,
 	items []*widget.FormItem, callback func(bool)) *dialog.ConfirmDialog {
 
-	form := widget.NewForm(items...)
-	form.Orientation = widget.Vertical
-
 	// The form lives in a vertical scroll (wrapped shadowless so Fyne's
 	// stock edge scrim stays out of the modal): a short form fills the
 	// dialog exactly (no scrollbar), and a tall one scrolls inside the
-	// capped modal instead of growing the popup past the canvas.
-	scroll := container.NewVScroll(form)
+	// capped modal instead of growing the popup past the canvas. Entries
+	// get a gesture layer so a scroll starting on an input still moves the
+	// form, on both touch screens and with the mouse wheel.
+	scroll := container.NewVScroll(nil)
+
+	for _, item := range items {
+		if e, ok := item.Widget.(*widget.Entry); ok {
+			item.Widget = newScrollInput(scroll, e)
+		}
+	}
+
+	form := widget.NewForm(items...)
+	form.Orientation = widget.Vertical
+
+	scroll.Content = form
 
 	// Cap the modal's minimum width to the dialog's own content width. The
 	// form's minimum width is pinned by its widest single-line element - a
@@ -385,7 +410,7 @@ func showFormDialog(win fyne.Window, title, confirm, dismiss string,
 		valid := true
 
 		for _, item := range items {
-			if e, ok := item.Widget.(*widget.Entry); ok && e.Validator != nil {
+			if e := formEntry(item.Widget); e != nil && e.Validator != nil {
 				if e.Validator(e.Text) != nil {
 					valid = false
 					break
@@ -415,7 +440,7 @@ func showFormDialog(win fyne.Window, title, confirm, dismiss string,
 	// validation change to the form on blur, not while it is focused, so a
 	// plain validation-changed hook would leave the button stale mid-edit.
 	for _, item := range items {
-		if e, ok := item.Widget.(*widget.Entry); ok && e.Validator != nil {
+		if e := formEntry(item.Widget); e != nil && e.Validator != nil {
 			prev := e.OnChanged
 
 			e.OnChanged = func(text string) {
@@ -534,4 +559,16 @@ func findDialogScroll(win fyne.Window) *container.Scroll {
 	})
 
 	return scroll
+}
+
+// formEntry returns the real Entry behind a scrollInput, or nil when the
+// form item is not an entry.
+func formEntry(w fyne.CanvasObject) *widget.Entry {
+	if e, ok := w.(*widget.Entry); ok {
+		return e
+	}
+	if s, ok := w.(*scrollInput); ok {
+		return s.entry
+	}
+	return nil
 }

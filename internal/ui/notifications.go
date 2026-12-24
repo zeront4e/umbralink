@@ -147,10 +147,10 @@ func (a *App) serviceNotificationSoundOverride(owner, service string) string {
 // rate limit and local default custom sound. Per-service mute/sound overrides
 // live on the Services tab (Notifications button in each service row).
 func (a *App) buildNotificationSettingsSection() {
-	a.settingsBody.Add(widget.NewSeparator())
-	a.settingsBody.Add(sectionLabel("Notifications"))
+	stackAdd(a.settingsBody, widget.NewSeparator())
+	stackAdd(a.settingsBody, sectionLabel("Notifications"))
 
-	a.settingsBody.Add(wrappingLabel("Service notifications can be broadcast by other clients for services you can access. Mute or set a custom sound for an individual service from the Services tab."))
+	stackAdd(a.settingsBody, wrappingLabel("Service notifications can be broadcast by other clients for services you can access. Mute or set a custom sound for an individual service from the Services tab."))
 
 	a.mu.Lock()
 	maxCount := a.notifyMax
@@ -166,47 +166,49 @@ func (a *App) buildNotificationSettingsSection() {
 		windowMinutes = client.DefaultNotificationWindowMin
 	}
 
-	maxEntry := widget.NewEntry()
-	maxEntry.SetText(strconv.Itoa(maxCount))
-	maxEntry.Validator = intRangeValidator(client.MinNotificationMaxPerWindow, client.MaxNotificationMaxPerWindow)
-	maxEntry.OnChanged = func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
+	maxName := fmt.Sprintf("notification limit (%d-%d per window)",
+		client.MinNotificationMaxPerWindow, client.MaxNotificationMaxPerWindow)
+	maxField, _ := a.newValueField(strconv.Itoa(maxCount), true, func() {
+		a.showEditValueDialog(maxName, strconv.Itoa(maxCount), "", intRangeValidator(client.MinNotificationMaxPerWindow, client.MaxNotificationMaxPerWindow), func(text string) {
+			n, err := strconv.Atoi(strings.TrimSpace(text))
+			if err != nil {
+				return
+			}
 
-		if err != nil || n < client.MinNotificationMaxPerWindow || n > client.MaxNotificationMaxPerWindow {
-			return
-		}
+			a.mu.Lock()
+			a.notifyMax = n
+			a.mu.Unlock()
+			a.saveSettings()
+			a.applyNotificationPreferences()
+			a.refreshSettingsTab()
+		})
+	})
 
-		a.mu.Lock()
-		a.notifyMax = n
-		a.mu.Unlock()
-		a.saveSettings()
-		a.applyNotificationPreferences()
-	}
+	windowName := fmt.Sprintf("notification window (minutes, %d-%d)",
+		client.MinNotificationWindowMinutes, client.MaxNotificationWindowMinutes)
+	windowField, _ := a.newValueField(strconv.Itoa(windowMinutes), true, func() {
+		a.showEditValueDialog(windowName, strconv.Itoa(windowMinutes), "", intRangeValidator(client.MinNotificationWindowMinutes, client.MaxNotificationWindowMinutes), func(text string) {
+			n, err := strconv.Atoi(strings.TrimSpace(text))
+			if err != nil {
+				return
+			}
 
-	windowEntry := widget.NewEntry()
-	windowEntry.SetText(strconv.Itoa(windowMinutes))
-	windowEntry.Validator = intRangeValidator(client.MinNotificationWindowMinutes, client.MaxNotificationWindowMinutes)
-	windowEntry.OnChanged = func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
+			a.mu.Lock()
+			a.notifyWindowMinutes = n
+			a.mu.Unlock()
+			a.saveSettings()
+			a.applyNotificationPreferences()
+			a.refreshSettingsTab()
+		})
+	})
 
-		if err != nil || n < client.MinNotificationWindowMinutes || n > client.MaxNotificationWindowMinutes {
-			return
-		}
-
-		a.mu.Lock()
-		a.notifyWindowMinutes = n
-		a.mu.Unlock()
-		a.saveSettings()
-		a.applyNotificationPreferences()
-	}
-
-	a.settingsBody.Add(container.NewVBox(
+	stackAdd(a.settingsBody, stackWith(newWrapStack(4),
 		wrappingLabel("Maximum service notifications per time window:"),
-		maxEntry,
+		maxField,
 		wrappingLabel("Time window (minutes, 1-1440):"),
-		windowEntry,
+		windowField,
 	))
-	a.settingsBody.Add(wrappingLabel(fmt.Sprintf("Default: %d notifications per %d minute. Notifications over the limit are dropped and logged; the limit applies across all services.",
+	stackAdd(a.settingsBody, wrappingLabel(fmt.Sprintf("Default: %d notifications per %d minute. Notifications over the limit are dropped and logged; the limit applies across all services.",
 		client.DefaultNotificationMaxPerWindow, client.DefaultNotificationWindowMin)))
 
 	soundSummary := "Global custom sound: none (use the service sound or the OS default)."
@@ -246,9 +248,9 @@ func (a *App) buildNotificationSettingsSection() {
 		buttons = container.NewVBox(chooseBtn, clearBtn)
 	}
 
-	a.settingsBody.Add(soundLabel)
-	a.settingsBody.Add(buttons)
-	a.settingsBody.Add(wrappingLabel("Sound precedence: per-service override (Services tab) > this global sound > the service sound set in the server UI > the OS default notification sound. Supported formats: WAV, OGG Vorbis, MP3 (max 2 MiB, 15 seconds)."))
+	stackAdd(a.settingsBody, soundLabel)
+	stackAdd(a.settingsBody, buttons)
+	stackAdd(a.settingsBody, wrappingLabel("Sound precedence: per-service override (Services tab) > this global sound > the service sound set in the server UI > the OS default notification sound. Supported formats: WAV, OGG Vorbis, MP3 (max 2 MiB, 15 seconds)."))
 }
 
 // showServiceNotificationsDialog opens the per-service notification settings

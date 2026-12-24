@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -21,7 +22,7 @@ import (
 // the wrapping labels keep its minimum width small (AppTabs reports the
 // maximum min size of all tab contents).
 func (a *App) buildMyServicesTab() {
-	a.myServicesBody = container.NewVBox()
+	a.myServicesBody = newWrapStack(8)
 
 	a.myServicesTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
@@ -63,21 +64,40 @@ func (a *App) buildMyServicesList() {
 	a.renderMyServicesList(svcs, self, svcStatus)
 }
 
+var myServicesRenderMu sync.Mutex
+
 // renderMyServicesList renders the "my services" rows from the given data.
 // UI thread.
 func (a *App) renderMyServicesList(svcs []protocol.Service, self string, svcStatus map[string]bool) {
-	body := a.myServicesBody
+	myServicesRenderMu.Lock()
+	defer myServicesRenderMu.Unlock()
 
-	body.Objects = nil
+	body := a.myServicesBody
+	if a.myServicesScroll != nil {
+		off := a.myServicesScroll.Offset
+		defer func() {
+			body.Refresh()
+			a.myServicesScroll.Refresh()
+			a.myServicesScroll.ScrollToOffset(off)
+			if a.win != nil && a.win.Canvas() != nil {
+				a.win.Canvas().Refresh(a.myServicesTab)
+			}
+		}()
+	}
 
 	if len(svcs) == 0 {
-		body.Add(widget.NewLabel("(none)"))
-
+		// No placeholder text: the tab's "Add my service" action already
+		// explains the empty state, and a transient label in the scroll body
+		// left ghost pixels on Android.
+		body.Objects = nil
+		body.Refresh()
 		return
 	}
 
+	body.Objects = nil
+
 	for i := range svcs {
-		body.Add(a.myServiceRow(svcs[i], self, svcStatus))
+		stackAdd(body, a.myServiceRow(svcs[i], self, svcStatus))
 	}
 }
 
@@ -98,14 +118,6 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 		desc = " - " + svc.Description
 	}
 
-	var icon fyne.CanvasObject = widget.NewIcon(laCogIcon())
-
-	if svc.Icon != "" {
-		if img := iconImage(svc.Icon); img != nil {
-			icon = img
-		}
-	}
-
 	// The name and ports are the center content (full width minus the right
 	// actions): Fyne's border layout sizes a side slot at its MinSize, so a
 	// wrapping name in the left slot would collapse to a 16px column and wrap
@@ -115,21 +127,18 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 		wrappingLabel(strings.Join(ports, ", ") + desc),
 	}
 
+	statusKey := ""
+	if self != "" {
+		statusKey = self + "/" + svc.Name
+	}
+	objects = append(objects, serviceStatusLabel(statusKey, svcStatus))
+
 	if svc.HTTP {
 		// Own services are reached locally (this client binds no
 		// listener at its own peer IP), so the browser URL is 127.0.0.1.
 		// The HBox wrapper keeps the button left-aligned (a VBox would
 		// center it in the wide row).
 		objects = append(objects, container.NewHBox(a.browserButton(localServiceURL(svc))))
-	}
-
-	// The reachability is probed by the client itself (against
-	// 127.0.0.1), so it is only shown while connected - without a session
-	// there is no probe and the column would be an unexplained wall of dots.
-	right := []fyne.CanvasObject{}
-
-	if self != "" {
-		right = append(right, a.serviceStatusIcon(self+"/"+svc.Name, svcStatus))
 	}
 
 	// Icon-only in the compact layout (as the server rows are), so the name
@@ -140,21 +149,25 @@ func (a *App) myServiceRow(svc protocol.Service, self string, svcStatus map[stri
 		editText, removeText = "", ""
 	}
 
-	right = append(right,
+	right := []fyne.CanvasObject{
 		widget.NewButtonWithIcon(editText, laEditIcon(), func() {
 			a.showMyServiceDialog(&svc)
 		}),
 		widget.NewButtonWithIcon(removeText, laMinusIcon(), func() {
 			a.removeMyService(svc.Name)
 		}),
-	)
+	}
 
-	// The border layout hands the right slot the full row height, and a box
-	// layout stretches its children to whatever height it is given. Centering
-	// the action box keeps the buttons at their natural height and vertically
-	// centered (as the server-card rows do).
-	return container.NewBorder(nil, nil, icon, container.NewCenter(container.NewHBox(right...)),
-		container.NewVBox(objects...))
+	content := stackWith(newWrapStack(5), objects...)
+
+	// Only show an icon the service owner actually uploaded.
+	if svc.Icon != "" {
+		if img := iconImage(svc.Icon); img != nil {
+			return container.NewBorder(nil, nil, img, container.NewCenter(container.NewHBox(right...)), content)
+		}
+	}
+
+	return container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(right...)), content)
 }
 
 func (a *App) removeMyService(name string) {

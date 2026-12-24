@@ -22,7 +22,10 @@ import (
 // the window can be shrunk far below the full content size (AppTabs reports
 // the maximum min size of all tab contents).
 func (a *App) buildIdentityTab() {
-	a.identityBody = container.NewVBox()
+	a.identityBody = newWrapStack(8)
+
+	body, scroll := marginsScroll(a.identityBody)
+	a.identityScroll = scroll
 
 	a.identityTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
@@ -31,17 +34,26 @@ func (a *App) buildIdentityTab() {
 			widget.NewSeparator(),
 		)),
 		nil, nil, nil,
-		container.NewPadded(marginsScroll(a.identityBody)),
+		container.NewPadded(body),
 	)
 
 	a.refreshIdentityTab()
 }
 
 func (a *App) refreshIdentityTab() {
+	if a.identityScroll != nil {
+		off := a.identityScroll.Offset
+		defer func() {
+			a.identityBody.Refresh()
+			a.identityScroll.Refresh()
+			a.identityScroll.ScrollToOffset(off)
+		}()
+	}
+
 	a.identityBody.Objects = nil
 
 	if !a.ident.Exists() {
-		a.identityBody.Add(widget.NewLabel("No identity exists yet."))
+		stackAdd(a.identityBody, widget.NewLabel("No identity exists yet."))
 
 		newBtn := widget.NewButtonWithIcon("Create keypair", laPlusIcon(), func() {
 			a.promptIdentity(func(id *client.Identity, err error) {
@@ -53,8 +65,8 @@ func (a *App) refreshIdentityTab() {
 			})
 		})
 
-		a.identityBody.Add(wrappingLabel("A keypair is created the first time you connect, or you can create one now."))
-		a.identityBody.Add(newBtn)
+		stackAdd(a.identityBody, wrappingLabel("A keypair is created the first time you connect, or you can create one now."))
+		stackAdd(a.identityBody, newBtn)
 
 		return
 	}
@@ -65,13 +77,13 @@ func (a *App) refreshIdentityTab() {
 		// Wrapping: the error is one long token (a file path or crypto
 		// detail) and must not pin the tab wider than a narrow (phone)
 		// screen.
-		a.identityBody.Add(wrappingLabel("Stored identity could not be read: " + err.Error()))
+		stackAdd(a.identityBody, wrappingLabel("Stored identity could not be read: "+err.Error()))
 
 		// Recovery: an unreadable identity (for example a pre-2.0 legacy
 		// key the post-quantum store rejects) can never be unlocked, so
 		// offer a replacement instead of dead-ending on the error.
-		a.identityBody.Add(wrappingLabel("You can create a new keypair to replace it."))
-		a.identityBody.Add(widget.NewButtonWithIcon("Create new keypair", laPlusIcon(), func() {
+		stackAdd(a.identityBody, wrappingLabel("You can create a new keypair to replace it."))
+		stackAdd(a.identityBody, widget.NewButtonWithIcon("Create new keypair", laPlusIcon(), func() {
 			a.showCreateKeypairDialog(func(err error) {
 				if err != nil {
 					a.setBars("Identity error: " + err.Error())
@@ -104,13 +116,11 @@ func (a *App) refreshIdentityTab() {
 
 	fprLabel := wrappingLabel("Key fingerprint: " + fpr)
 
-	pubEntry := widget.NewEntry()
-	pubEntry.SetText(security.EncodePublicKey(meta.PubKey))
-	pubEntry.SetPlaceHolder("public key")
-	pubEntry.Disable()
+	pubKeyToken := security.EncodePublicKey(meta.PubKey)
+	pubField, _ := a.newValueField(pubKeyToken, false, nil)
 
 	copyBtn := widget.NewButtonWithIcon("Copy public key", laCopyIcon(), func() {
-		a.fyneApp.Clipboard().SetContent(pubEntry.Text)
+		a.fyneApp.Clipboard().SetContent(pubKeyToken)
 	})
 
 	safeName := meta.Name
@@ -120,12 +130,11 @@ func (a *App) refreshIdentityTab() {
 	}
 
 	register := wrappingLabel("Register this key on the server with:")
-	registerCmd := widget.NewEntry()
-	registerCmd.SetText(fmt.Sprintf("umbralink server client add -name %s -ip 127.0.42.2 -key %s", safeName, security.EncodePublicKey(meta.PubKey)))
-	registerCmd.Disable()
+	registerCommand := fmt.Sprintf("umbralink server client add -name %s -ip 127.0.42.2 -key %s", safeName, pubKeyToken)
+	registerField, _ := a.newValueField(registerCommand, false, nil)
 
 	copyRegBtn := widget.NewButtonWithIcon("Copy command", laCopyIcon(), func() {
-		a.fyneApp.Clipboard().SetContent(registerCmd.Text)
+		a.fyneApp.Clipboard().SetContent(registerCommand)
 	})
 
 	newBtn := widget.NewButtonWithIcon("Create new keypair", laPlusIcon(), func() {
@@ -145,26 +154,26 @@ func (a *App) refreshIdentityTab() {
 			}, a.win).Show()
 	})
 
-	a.identityBody.Add(name)
-	a.identityBody.Add(wrappingLabel("Key algorithm: Ed25519 + ML-DSA-65 (hybrid post-quantum)"))
-	a.identityBody.Add(created)
+	stackAdd(a.identityBody, name)
+	stackAdd(a.identityBody, wrappingLabel("Key algorithm: Ed25519 + ML-DSA-65 (hybrid post-quantum)"))
+	stackAdd(a.identityBody, created)
 	// Border (label as the expanding center, button right) instead of HBox
 	// so the row spans the full card width. The label must not go in the
 	// left slot: Fyne's border layout sizes a side slot at its MinSize, so
 	// a wrapping label there collapses to a 16px column.
-	a.identityBody.Add(container.NewBorder(nil, nil, nil, copyKeyIDBtn, keyIDLabel))
-	a.identityBody.Add(fprLabel)
-	a.identityBody.Add(widget.NewSeparator())
-	a.identityBody.Add(register)
+	stackAdd(a.identityBody, container.NewBorder(nil, nil, nil, copyKeyIDBtn, keyIDLabel))
+	stackAdd(a.identityBody, fprLabel)
+	stackAdd(a.identityBody, widget.NewSeparator())
+	stackAdd(a.identityBody, register)
 	// Same Border layout as the public-key row below: the entry expands,
 	// the copy button sits in the right slot, so the pair spans full width.
-	a.identityBody.Add(container.NewBorder(nil, nil, nil, copyRegBtn, registerCmd))
-	a.identityBody.Add(wrappingLabel("or connect to the server's join endpoint and give the admin your key ID to approve you."))
+	stackAdd(a.identityBody, container.NewBorder(nil, nil, nil, copyRegBtn, registerField))
+	stackAdd(a.identityBody, wrappingLabel("or connect to the server's join endpoint and give the admin your key ID to approve you."))
 	// The entry is the Border center object (which expands) and the copy
 	// button sits in the right slot, so the pair spans the full width.
-	a.identityBody.Add(container.NewBorder(nil, nil, nil, copyBtn, pubEntry))
-	a.identityBody.Add(widget.NewSeparator())
-	a.identityBody.Add(newBtn)
+	stackAdd(a.identityBody, container.NewBorder(nil, nil, nil, copyBtn, pubField))
+	stackAdd(a.identityBody, widget.NewSeparator())
+	stackAdd(a.identityBody, newBtn)
 }
 
 // showCreateKeypairDialog asks for a name and passphrase, generates a fresh

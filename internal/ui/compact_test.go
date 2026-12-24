@@ -523,6 +523,8 @@ func TestMyServiceRowNameNotSquashed(t *testing.T) {
 			for _, ch := range c.Objects {
 				walk(ch)
 			}
+		case *scrollInput:
+			walk(c.entry)
 		}
 	}
 

@@ -32,6 +32,13 @@
 		android:protectionLevel="signature" />
 
 	<application android:label="umbralink">
+		<!-- Android 16 (API 36) otherwise ignores screenOrientation and
+		     resizability restrictions on large screens. This app is
+		     portrait-only, so opt out using the documented platform property
+		     (PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY=true). -->
+		<property
+			android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+			android:value="true" />
 		<!-- Trampoline activity that launches the system camera and receives its
 		     capture result (see android/CameraCaptureActivity.java, compiled and
 		     injected as classes2.dex by build-android.sh). It is launched via the
@@ -92,8 +99,12 @@
 			</intent-filter>
 		</activity>
 
+		<!-- The UI is designed for the portrait/compact layout; locking the
+		     orientation prevents Android from rotating the activity into a
+		     landscape layout the app does not support. -->
 		<activity android:name="org.golang.app.GoNativeActivity"
 			android:label="umbralink"
+			android:screenOrientation="portrait"
 			android:configChanges="orientation|keyboardHidden|uiMode"
 			android:exported="true"
 			android:theme="@android:style/Theme">

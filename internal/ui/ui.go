@@ -202,16 +202,17 @@ type App struct {
 	// (see onCanvasResized) and re-applied by applyCompact.
 	compact bool
 	// widgets
-	appTabs       *container.AppTabs
-	tabItems      []*container.TabItem
-	tabNames      []string
-	serversList   *widget.List
-	serversTab    *fyne.Container
-	myServicesTab *fyne.Container
-	servicesTab   *fyne.Container
-	identityTab   *fyne.Container
-	settingsTab   *fyne.Container
-	settingsBody  *fyne.Container
+	appTabs        *container.AppTabs
+	tabItems       []*container.TabItem
+	tabNames       []string
+	serversList    *widget.List
+	serversTab     *fyne.Container
+	myServicesTab  *fyne.Container
+	servicesTab    *fyne.Container
+	identityTab    *fyne.Container
+	settingsTab    *fyne.Container
+	settingsBody   *fyne.Container
+	settingsScroll *container.Scroll
 	// The Log tab: the logbook-backed history, its controls and its scroll.
 	// logTabIndex is the tab bar position (for visibility checks), logFollow
 	// tracks whether the view is pinned to the newest entry, and
@@ -226,6 +227,8 @@ type App struct {
 	logControlsHolder *fyne.Container
 	logScroll         *container.Scroll
 	logBody           *fyne.Container
+	orientationGate   *fyne.Container
+	orientationGateBG *canvas.Rectangle
 	logNotice         *widget.Label
 	logNoticeBox      *fyne.Container
 	logNoticeShown    bool
@@ -257,8 +260,11 @@ type App struct {
 	settingsModeLabel *widget.Label
 	statusBar         *widget.Label
 	servicesBody      *fyne.Container
+	servicesScroll    *container.Scroll
 	myServicesBody    *fyne.Container
+	myServicesScroll  *container.Scroll
 	identityBody      *fyne.Container
+	identityScroll    *container.Scroll
 }
 
 // Run builds and runs the GUI. It blocks until the window is closed.
@@ -664,7 +670,7 @@ func (a *App) buildUI() {
 	// switch between the regular and the compact (phone) layout. The reporter
 	// is the root, so it is resized to the window size.
 	reporter := &resizeReporter{
-		content:   container.NewStack(a.field, content),
+		content:   container.NewStack(a.field, content, a.newOrientationBlocker()),
 		onResized: a.onCanvasResized,
 	}
 
@@ -909,6 +915,8 @@ func (a *App) onCanvasResized(size fyne.Size) {
 	if size.Width == 0 {
 		return
 	}
+
+	a.updateOrientationGate(size)
 
 	compact := platform.IsAndroid() || size.Width < narrowWidth
 

@@ -368,6 +368,8 @@ func auditCountButtons(obj fyne.CanvasObject) int {
 		for _, c := range o.Objects {
 			n += auditCountButtons(c)
 		}
+	case *scrollInput:
+		n += auditCountButtons(o.entry)
 	}
 
 	return n

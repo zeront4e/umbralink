@@ -28,7 +28,10 @@ import (
 // the descriptive labels wrap, so the tab does not pin the window's minimum
 // size to the full content.
 func (a *App) buildSettingsTab() {
-	a.settingsBody = container.NewVBox()
+	a.settingsBody = newWrapStack(8)
+
+	body, scroll := marginsScroll(a.settingsBody)
+	a.settingsScroll = scroll
 
 	a.settingsTab = container.NewBorder(
 		container.NewPadded(container.NewVBox(
@@ -37,7 +40,7 @@ func (a *App) buildSettingsTab() {
 			widget.NewSeparator(),
 		)),
 		nil, nil, nil,
-		container.NewPadded(marginsScroll(a.settingsBody)),
+		container.NewPadded(body),
 	)
 
 	a.refreshSettingsTab()
@@ -69,24 +72,24 @@ func (a *App) refreshSettingsTab() {
 
 	isDefault := dir == defaultDir
 
+	oldOffset := a.settingsScroll.Offset
 	a.settingsBody.Objects = nil
 
 	// --- Appearance -----------------------------------------------------
 	// The mode is shown (icon + label) only - the actual toggle is the mode
 	// button in the top right corner of the window. The indicator is kept
 	// in sync by refreshModeIndicators whenever the mode changes.
-	a.settingsBody.Add(sectionLabel("Appearance"))
+	stackAdd(a.settingsBody, sectionLabel("Appearance"))
 
 	a.settingsModeIcon = widget.NewIcon(a.modeIcon())
 	a.settingsModeLabel = widget.NewLabel(a.modeLabel())
 
-	a.settingsBody.Add(container.NewBorder(nil, nil,
-		a.settingsModeIcon, a.settingsModeLabel))
-	a.settingsBody.Add(wrappingLabel("The choice is saved and restored on the next start. Toggle it with the mode button in the top right corner."))
-	a.settingsBody.Add(widget.NewSeparator())
+	stackAdd(a.settingsBody, container.NewHBox(a.settingsModeIcon, a.settingsModeLabel))
+	stackAdd(a.settingsBody, wrappingLabel("The choice is saved and restored on the next start. Toggle it with the mode button in the top right corner."))
+	stackAdd(a.settingsBody, widget.NewSeparator())
 
 	// --- Connection / keep-alive ------------------------------------------
-	a.settingsBody.Add(sectionLabel("Connection"))
+	stackAdd(a.settingsBody, sectionLabel("Connection"))
 
 	a.mu.Lock()
 
@@ -114,8 +117,8 @@ func (a *App) refreshSettingsTab() {
 		a.applyConnectionSettings()
 	}
 
-	a.settingsBody.Add(keep)
-	a.settingsBody.Add(wrappingLabel("Reconnects automatically after a network drop (Wi-Fi to mobile data, tunnels, sleeps). Off keeps the session only while the app is open: no reconnect and no Android background wake lock/notification. While on, an idle session uses roughly 1-3 KB per minute and wakes the radio about every 20 seconds."))
+	stackAdd(a.settingsBody, keep)
+	stackAdd(a.settingsBody, wrappingLabel("Reconnects automatically after a network drop (Wi-Fi to mobile data, tunnels, sleeps). Off keeps the session only while the app is open: no reconnect and no Android background wake lock/notification. While on, an idle session uses roughly 1-3 KB per minute and wakes the radio about every 20 seconds."))
 
 	idle := widget.NewCheck("Disconnect when idle", nil)
 	idle.SetChecked(idleDisconnect)
@@ -131,67 +134,61 @@ func (a *App) refreshSettingsTab() {
 		a.refreshSettingsTab() // enable/disable the timeout field
 	}
 
-	a.settingsBody.Add(idle)
-	a.settingsBody.Add(wrappingLabel("When no app has used a tunneled port and no peer has used one of your services for the idle window, the session is closed so the device can sleep. It reconnects when you bring umbralink back to the foreground. Only active while keep-alive is on."))
+	stackAdd(a.settingsBody, idle)
+	stackAdd(a.settingsBody, wrappingLabel("When no app has used a tunneled port and no peer has used one of your services for the idle window, the session is closed so the device can sleep. It reconnects when you bring umbralink back to the foreground. Only active while keep-alive is on."))
 
-	idleEntry := widget.NewEntry()
-	idleEntry.SetText(strconv.Itoa(idleMinutes))
-	idleEntry.Validator = intRangeValidator(client.MinIdleTimeoutMinutes, client.MaxIdleTimeoutMinutes)
-	idleEntry.OnChanged = func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
+	idleName := fmt.Sprintf("idle timeout (minutes, %d-%d)",
+		client.MinIdleTimeoutMinutes, client.MaxIdleTimeoutMinutes)
+	idleFieldObj, _ := a.newValueField(strconv.Itoa(idleMinutes), idleDisconnect, func() {
+		a.showEditValueDialog(idleName, strconv.Itoa(idleMinutes), "", intRangeValidator(client.MinIdleTimeoutMinutes, client.MaxIdleTimeoutMinutes), func(text string) {
+			n, err := strconv.Atoi(strings.TrimSpace(text))
+			if err != nil {
+				return
+			}
 
-		if err != nil || n < client.MinIdleTimeoutMinutes || n > client.MaxIdleTimeoutMinutes {
-			return // partial input while typing; the validator shows the error
-		}
+			a.mu.Lock()
+			a.idleTimeout = time.Duration(n) * time.Minute
+			a.mu.Unlock()
 
-		a.mu.Lock()
+			a.saveSettings()
+			a.applyConnectionSettings()
+			a.refreshSettingsTab()
+		})
+	})
 
-		a.idleTimeout = time.Duration(n) * time.Minute
-
-		a.mu.Unlock()
-
-		a.saveSettings()
-		a.applyConnectionSettings()
-	}
-
-	if !idleDisconnect {
-		idleEntry.Disable()
-	}
-
-	a.settingsBody.Add(container.NewVBox(
+	stackAdd(a.settingsBody, stackWith(newWrapStack(4),
 		wrappingLabel(fmt.Sprintf("Idle timeout (minutes, %d-%d):",
 			client.MinIdleTimeoutMinutes, client.MaxIdleTimeoutMinutes)),
-		idleEntry))
+		idleFieldObj))
 
-	reconnectEntry := widget.NewEntry()
-	reconnectEntry.SetText(strconv.Itoa(reconnectSeconds))
-	reconnectEntry.Validator = intRangeValidator(client.MinReconnectMaxSeconds, client.MaxReconnectMaxSeconds)
-	reconnectEntry.OnChanged = func(text string) {
-		n, err := strconv.Atoi(strings.TrimSpace(text))
+	reconnectName := fmt.Sprintf("maximum reconnect delay (seconds, %d-%d)",
+		client.MinReconnectMaxSeconds, client.MaxReconnectMaxSeconds)
+	reconnectFieldObj, _ := a.newValueField(strconv.Itoa(reconnectSeconds), true, func() {
+		a.showEditValueDialog(reconnectName, strconv.Itoa(reconnectSeconds), "", intRangeValidator(client.MinReconnectMaxSeconds, client.MaxReconnectMaxSeconds), func(text string) {
+			n, err := strconv.Atoi(strings.TrimSpace(text))
+			if err != nil {
+				return
+			}
 
-		if err != nil || n < client.MinReconnectMaxSeconds || n > client.MaxReconnectMaxSeconds {
-			return
-		}
+			a.mu.Lock()
+			a.reconnectMax = time.Duration(n) * time.Second
+			a.mu.Unlock()
 
-		a.mu.Lock()
+			a.saveSettings()
+			a.applyConnectionSettings()
+			a.refreshSettingsTab()
+		})
+	})
 
-		a.reconnectMax = time.Duration(n) * time.Second
-
-		a.mu.Unlock()
-
-		a.saveSettings()
-		a.applyConnectionSettings()
-	}
-
-	a.settingsBody.Add(container.NewVBox(
+	stackAdd(a.settingsBody, stackWith(newWrapStack(4),
 		wrappingLabel(fmt.Sprintf("Maximum reconnect delay (seconds, %d-%d):",
 			client.MinReconnectMaxSeconds, client.MaxReconnectMaxSeconds)),
-		reconnectEntry))
-	a.settingsBody.Add(wrappingLabel("The first retry is quick; the delay then doubles up to this value. The choice applies while a reconnect is in progress."))
-	a.settingsBody.Add(widget.NewSeparator())
+		reconnectFieldObj))
+	stackAdd(a.settingsBody, wrappingLabel("The first retry is quick; the delay then doubles up to this value. The choice applies while a reconnect is in progress."))
+	stackAdd(a.settingsBody, widget.NewSeparator())
 
 	// --- Peer verification ------------------------------------------------
-	a.settingsBody.Add(sectionLabel("Peer verification"))
+	stackAdd(a.settingsBody, sectionLabel("Peer verification"))
 
 	strict := widget.NewCheck("Require verified peers", nil)
 	strict.SetChecked(a.requireVerified)
@@ -206,21 +203,21 @@ func (a *App) refreshSettingsTab() {
 		a.rebuildServicesTab()
 	}
 
-	a.settingsBody.Add(strict)
-	a.settingsBody.Add(wrappingLabel("When enabled, tunnels to other clients are refused unless you have marked that peer's identity as verified in the Services tab. Applies to the next connection attempt."))
+	stackAdd(a.settingsBody, strict)
+	stackAdd(a.settingsBody, wrappingLabel("When enabled, tunnels to other clients are refused unless you have marked that peer's identity as verified in the Services tab. Applies to the next connection attempt."))
 
 	if a.trust != nil {
-		a.settingsBody.Add(fileRow("Peer verifications", a.trust.Path()))
+		stackAdd(a.settingsBody, fileRow("Peer verifications", a.trust.Path()))
 	}
 
 	a.buildNotificationSettingsSection()
 
 	a.buildHTTPAPISection()
 
-	a.settingsBody.Add(widget.NewSeparator())
+	stackAdd(a.settingsBody, widget.NewSeparator())
 
 	// --- Storage ----------------------------------------------------------
-	a.settingsBody.Add(sectionLabel("Storage"))
+	stackAdd(a.settingsBody, sectionLabel("Storage"))
 
 	// The path sits below its label (stacked, not side by side) and wraps,
 	// so a long path reflows at the row's full width: a horizontal row gives
@@ -230,13 +227,13 @@ func (a *App) refreshSettingsTab() {
 
 	dirLabel.Importance = widget.HighImportance
 
-	a.settingsBody.Add(container.NewVBox(
+	stackAdd(a.settingsBody, stackWith(newWrapStack(4),
 		widget.NewLabel("Settings directory:"), dirLabel))
 
 	if isDefault {
-		a.settingsBody.Add(widget.NewLabel("This is the default location (untouched)."))
+		stackAdd(a.settingsBody, widget.NewLabel("This is the default location (untouched)."))
 	} else {
-		a.settingsBody.Add(wrappingLabel("Default location: " + defaultDir))
+		stackAdd(a.settingsBody, wrappingLabel("Default location: "+defaultDir))
 	}
 
 	choose := widget.NewButton("Choose directory…", func() {
@@ -272,18 +269,24 @@ func (a *App) refreshSettingsTab() {
 		dirs = container.NewVBox(choose, reset)
 	}
 
-	a.settingsBody.Add(dirs)
+	stackAdd(a.settingsBody, dirs)
 
-	a.settingsBody.Add(widget.NewSeparator())
-	a.settingsBody.Add(widget.NewLabel("Files in this directory:"))
-	a.settingsBody.Add(fileRow("Identity", filePathOf(a.ident, dir, "identity.json")))
-	a.settingsBody.Add(fileRow("Server list", filePathOf(a.servers, dir, "servers.json")))
-	a.settingsBody.Add(fileRow("Services", filePathOf(a.services, dir, "myservices.json")))
-	a.settingsBody.Add(fileRow("Preferences", filePathOf(a.settings, dir, "settings.json")))
-	a.settingsBody.Add(fileRow("Log", a.logPath(dir)))
-	a.settingsBody.Add(fileRow("HTTP API settings and tokens", filepath.Join(dir, "http-api.json")))
-	a.settingsBody.Add(fileRow("HTTP API access log", filepath.Join(dir, "http-api-access.jsonl")))
-	a.settingsBody.Add(wrappingLabel("Choosing a new directory does NOT move the existing files - they stay where they are, and the new directory simply becomes where umbralink saves from then on."))
+	stackAdd(a.settingsBody, widget.NewSeparator())
+	stackAdd(a.settingsBody, widget.NewLabel("Files in this directory:"))
+	stackAdd(a.settingsBody, fileRow("Identity", filePathOf(a.ident, dir, "identity.json")))
+	stackAdd(a.settingsBody, fileRow("Server list", filePathOf(a.servers, dir, "servers.json")))
+	stackAdd(a.settingsBody, fileRow("Services", filePathOf(a.services, dir, "myservices.json")))
+	stackAdd(a.settingsBody, fileRow("Preferences", filePathOf(a.settings, dir, "settings.json")))
+	stackAdd(a.settingsBody, fileRow("Log", a.logPath(dir)))
+	stackAdd(a.settingsBody, fileRow("HTTP API settings and tokens", filepath.Join(dir, "http-api.json")))
+	stackAdd(a.settingsBody, fileRow("HTTP API access log", filepath.Join(dir, "http-api-access.jsonl")))
+	stackAdd(a.settingsBody, wrappingLabel("Choosing a new directory does NOT move the existing files - they stay where they are, and the new directory simply becomes where umbralink saves from then on."))
+
+	a.settingsBody.Refresh()
+	if a.settingsScroll != nil {
+		a.settingsScroll.Refresh()
+		a.settingsScroll.ScrollToOffset(oldOffset)
+	}
 }
 
 // sectionLabel is a bold section header for the settings tab.
@@ -296,8 +299,8 @@ func sectionLabel(text string) *widget.Label {
 // it only reflows line by line once it gets the row's full width - the old
 // horizontal "name: path" row gave the wrapping path only its tiny minimum
 // width (a few pixels), which clipped it to "/da" on the phone.
-func fileRow(label, path string) *fyne.Container {
-	return container.NewVBox(
+func fileRow(label, path string) fyne.CanvasObject {
+	return stackWith(newWrapStack(2),
 		widget.NewLabel(label), wrappingLabel(path))
 }
 

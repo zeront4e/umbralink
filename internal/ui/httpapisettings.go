@@ -17,11 +17,11 @@ import (
 )
 
 func (a *App) buildHTTPAPISection() {
-	a.settingsBody.Add(widget.NewSeparator())
+	stackAdd(a.settingsBody, widget.NewSeparator())
 
-	a.settingsBody.Add(sectionLabel("HTTP API"))
+	stackAdd(a.settingsBody, sectionLabel("HTTP API"))
 
-	a.settingsBody.Add(wrappingLabel("Expose typed actions to software on this host. Off by default. Every action requires an access token sent as a Bearer token; tokens are created here and never shown again."))
+	stackAdd(a.settingsBody, wrappingLabel("Expose typed actions to software on this host. Off by default. Every action requires an access token sent as a Bearer token; tokens are created here and never shown again."))
 
 	if a.httpAPI == nil {
 		msg := "HTTP API state is unavailable."
@@ -30,7 +30,7 @@ func (a *App) buildHTTPAPISection() {
 			msg = "HTTP API disabled: " + a.httpAPIErr.Error()
 		}
 
-		a.settingsBody.Add(wrappingLabel(msg))
+		stackAdd(a.settingsBody, wrappingLabel(msg))
 
 		return
 	}
@@ -45,17 +45,24 @@ func (a *App) buildHTTPAPISection() {
 
 	enable.SetChecked(settings.Enabled)
 
-	addrEntry := widget.NewEntry()
+	addrValue := settings.ListenAddress
+	portValue := strconv.Itoa(settings.Port)
 
-	addrEntry.SetText(settings.ListenAddress)
+	var addrDisplay *valueField
+	addrField, addrDisplay := a.newValueField(addrValue, true, func() {
+		a.showEditValueDialog("listen interface", addrValue, "127.0.0.1", nil, func(text string) {
+			addrValue = strings.TrimSpace(text)
+			addrDisplay.SetValue(addrValue)
+		})
+	})
 
-	addrEntry.SetPlaceHolder("127.0.0.1")
-
-	portEntry := widget.NewEntry()
-
-	portEntry.SetText(strconv.Itoa(settings.Port))
-
-	portEntry.SetPlaceHolder("8008")
+	var portDisplay *valueField
+	portField, portDisplay := a.newValueField(portValue, true, func() {
+		a.showEditValueDialog("port", portValue, "8008", intRangeValidator(1, 65535), func(text string) {
+			portValue = strings.TrimSpace(text)
+			portDisplay.SetValue(portValue)
+		})
+	})
 
 	statusLabel := wrappingLabel(apiRuntimeSummary(st))
 
@@ -66,7 +73,7 @@ func (a *App) buildHTTPAPISection() {
 	formStatus := wrappingLabel("")
 
 	apply := func() {
-		port, err := strconv.Atoi(strings.TrimSpace(portEntry.Text))
+		port, err := strconv.Atoi(strings.TrimSpace(portValue))
 
 		if err != nil {
 			formStatus.SetText("Port must be a number between 1 and 65535.")
@@ -80,7 +87,7 @@ func (a *App) buildHTTPAPISection() {
 
 		next := httpapi.Settings{
 			Enabled:       enable.Checked,
-			ListenAddress: strings.TrimSpace(addrEntry.Text),
+			ListenAddress: strings.TrimSpace(addrValue),
 			Port:          port,
 		}
 
@@ -108,9 +115,9 @@ func (a *App) buildHTTPAPISection() {
 	}
 
 	applyBtn := widget.NewButton("Apply HTTP API settings", func() {
-		port, _ := strconv.Atoi(strings.TrimSpace(portEntry.Text))
+		port, _ := strconv.Atoi(strings.TrimSpace(portValue))
 
-		next := httpapi.Settings{Enabled: enable.Checked, ListenAddress: strings.TrimSpace(addrEntry.Text), Port: port}
+		next := httpapi.Settings{Enabled: enable.Checked, ListenAddress: strings.TrimSpace(addrValue), Port: port}
 
 		if next.Enabled && net.ParseIP(next.ListenAddress) != nil && !httpapi.IsLoopbackAddress(next.ListenAddress) {
 			dialog.NewConfirm("Expose the HTTP API beyond loopback?",
@@ -128,50 +135,56 @@ func (a *App) buildHTTPAPISection() {
 		apply()
 	})
 
-	a.settingsBody.Add(enable)
+	stackAdd(a.settingsBody, enable)
 
-	a.settingsBody.Add(container.NewVBox(
+	stackAdd(a.settingsBody, stackWith(newWrapStack(4),
 		wrappingLabel("Listen interface (IP address):"),
-		addrEntry,
+		addrField,
 		wrappingLabel("Port (1-65535):"),
-		portEntry,
+		portField,
 	))
 
-	a.settingsBody.Add(applyBtn)
+	stackAdd(a.settingsBody, applyBtn)
 
-	a.settingsBody.Add(formStatus)
+	stackAdd(a.settingsBody, formStatus)
 
-	a.settingsBody.Add(statusLabel)
+	stackAdd(a.settingsBody, statusLabel)
 
 	if st.Running {
 		docs := st.URL + "/api/docs"
 
-		a.settingsBody.Add(container.NewHBox(wrappingLabel("Swagger UI: "), func() fyne.CanvasObject {
-			l := wrappingLabel(docs)
+		docsLabel := wrappingLabel(docs)
+		docsLabel.Selectable = true
 
-			l.Selectable = true
+		openDocs := widget.NewButtonWithIcon("Open API documentation", laGlobeIcon(), func() {
+			a.openServiceURL(docs)
+		})
+		openDocs.Importance = widget.HighImportance
 
-			return l
-		}()))
+		stackAdd(a.settingsBody, stackWith(newWrapStack(4),
+			wrappingLabel("API documentation (Swagger UI):"),
+			docsLabel,
+			container.NewHBox(openDocs),
+		))
 	}
 
 	if !st.Settings.Enabled && st.ListenError != "" {
-		a.settingsBody.Add(wrappingLabel("The API remains off; the last bind error is shown above."))
+		stackAdd(a.settingsBody, wrappingLabel("The API remains off; the last bind error is shown above."))
 	}
 
-	a.settingsBody.Add(wrappingLabel("These settings belong only to this client process. The server has its own HTTP API, configured in the server web UI. If both run on this host, give them different ports."))
+	stackAdd(a.settingsBody, wrappingLabel("These settings belong only to this client process. The server has its own HTTP API, configured in the server web UI. If both run on this host, give them different ports."))
 
 	// --- access tokens ----------------------------------------------------
-	a.settingsBody.Add(widget.NewSeparator())
+	stackAdd(a.settingsBody, widget.NewSeparator())
 
-	a.settingsBody.Add(widget.NewLabelWithStyle("Access tokens", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	stackAdd(a.settingsBody, widget.NewLabelWithStyle("Access tokens", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 
-	a.settingsBody.Add(wrappingLabel("Each token authorizes every action on this client's API. Revocation takes effect immediately. Labels are only for identifying tokens and are not secret."))
+	stackAdd(a.settingsBody, wrappingLabel("Each token authorizes every action on this client's API. Revocation takes effect immediately. Labels are only for identifying tokens and are not secret."))
 
 	tokens := mgr.Tokens()
 
 	if len(tokens) == 0 {
-		a.settingsBody.Add(wrappingLabel("No access tokens yet. Create one before enabling the API; without tokens every request is rejected."))
+		stackAdd(a.settingsBody, wrappingLabel("No access tokens yet. Create one before enabling the API; without tokens every request is rejected."))
 	}
 
 	for _, tok := range tokens {
@@ -203,22 +216,22 @@ func (a *App) buildHTTPAPISection() {
 			buttons = container.NewVBox(logBtn, revokeBtn)
 		}
 
-		a.settingsBody.Add(container.NewVBox(rowLabel, buttons))
+		stackAdd(a.settingsBody, stackWith(newWrapStack(6), rowLabel, buttons))
 
-		a.settingsBody.Add(widget.NewSeparator())
+		stackAdd(a.settingsBody, widget.NewSeparator())
 	}
 
 	createBtn := widget.NewButton("Create access token…", func() {
 		a.showHTTPAPICreateToken()
 	})
 
-	a.settingsBody.Add(createBtn)
+	stackAdd(a.settingsBody, createBtn)
 
 	allLogs := widget.NewButton("View all API requests", func() {
 		a.showHTTPAPILogs("", "All requests")
 	})
 
-	a.settingsBody.Add(allLogs)
+	stackAdd(a.settingsBody, allLogs)
 }
 
 func apiRuntimeSummary(st httpapi.RuntimeStatus) string {
@@ -363,7 +376,7 @@ func (a *App) showHTTPAPILogs(tokenID, title string) {
 		body.Objects = nil
 
 		if len(entries) == 0 {
-			body.Add(wrappingLabel("No API requests have been recorded for this view yet."))
+			stackAdd(body, wrappingLabel("No API requests have been recorded for this view yet."))
 
 			body.Refresh()
 
@@ -390,9 +403,9 @@ func (a *App) showHTTPAPILogs(tokenID, title string) {
 				}
 			}
 
-			body.Add(wrappingLabel(line))
+			stackAdd(body, wrappingLabel(line))
 
-			body.Add(widget.NewSeparator())
+			stackAdd(body, widget.NewSeparator())
 		}
 
 		body.Refresh()

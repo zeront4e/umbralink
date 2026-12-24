@@ -133,7 +133,7 @@ func (a *App) peerHeader(peer protocol.Peer) fyne.CanvasObject {
 
 	line := container.NewBorder(nil, nil, nil, action, trustLabel(info))
 
-	return container.NewVBox(head, line)
+	return stackWith(newWrapStack(4), head, line)
 }
 
 // peerTrustInfo returns the trust view of one peer from the live client.
@@ -230,9 +230,13 @@ func (a *App) showVerifyPeerDialog(info client.PeerInfo) {
 	fp.Selectable = true
 	fp.Wrapping = fyne.TextWrapWord
 
-	peer := widget.NewLabel("Peer: " + info.Name + "   Server: " + info.Server)
+	// Put the peer and server on their own wrapping lines: a single
+	// non-wrapping "Peer: ... Server: ..." label pins the whole modal wider
+	// than a phone screen and makes the paragraphs overflow sideways.
+	peer := wrappingLabel("Peer: " + info.Name)
+	server := wrappingLabel("Server: " + info.Server)
 
-	vbox := container.NewVBox(body, widget.NewSeparator(), fp, peer)
+	vbox := stackWith(newWrapStack(8), body, widget.NewSeparator(), fp, peer, server)
 	scroll := container.NewVScroll(vbox)
 
 	title := "Verify peer identity"
@@ -252,7 +256,7 @@ func (a *App) showVerifyPeerDialog(info client.PeerInfo) {
 		a.verifyPeerKey(info.Name, info.Key)
 	}, a.win)
 
-	fitDialogToCanvas(a.win, d, scroll, vbox.MinSize().Height)
+	fitScrollDialogToCanvas(a.win, d, scroll, vbox)
 	d.Show()
 }
 
@@ -327,7 +331,7 @@ func (a *App) showChangedKeyWarning(info client.PeerInfo) {
 	fp.Wrapping = fyne.TextWrapWord
 	fp.Selectable = true
 
-	vbox := container.NewVBox(body, widget.NewSeparator(), fp)
+	vbox := stackWith(newWrapStack(8), body, widget.NewSeparator(), fp)
 	scroll := container.NewVScroll(vbox)
 
 	d := dialog.NewCustomConfirm("Peer identity changed", "Re-verify", "Later",
@@ -337,7 +341,7 @@ func (a *App) showChangedKeyWarning(info client.PeerInfo) {
 			}
 		}, a.win)
 
-	fitDialogToCanvas(a.win, d, scroll, vbox.MinSize().Height)
+	fitScrollDialogToCanvas(a.win, d, scroll, vbox)
 	d.Show()
 }
 
@@ -355,11 +359,12 @@ func showTrustIntro(win fyne.Window) {
 			"refuse unverified peers entirely.\n\n" +
 			"Services hosted by the server itself stay visible to the server operator.")
 
-	scroll := container.NewVScroll(body)
+	stack := stackWith(newWrapStack(0), body)
+	scroll := container.NewVScroll(stack)
 
 	d := dialog.NewCustom("End-to-end encryption", "Got it", shadowlessScroll(scroll), win)
 
-	fitDialogToCanvas(win, d, scroll, body.MinSize().Height)
+	fitScrollDialogToCanvas(win, d, scroll, stack)
 	d.Show()
 }
 

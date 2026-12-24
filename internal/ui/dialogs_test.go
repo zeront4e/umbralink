@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -48,7 +47,7 @@ func newTestApp(t *testing.T) *App {
 		t.Fatalf("NewServiceStore: %v", err)
 	}
 
-	a.myServicesBody = container.NewVBox()
+	a.myServicesBody = newWrapStack(8)
 	a.win.Show()
 	a.win.Resize(fyne.NewSize(920, 640))
 
@@ -381,8 +380,8 @@ func TestServiceDialogValidation(t *testing.T) {
 		t.Fatalf("dialog form items = %v, want 4", form)
 	}
 
-	name := form.Items[0].Widget.(*widget.Entry)
-	ports := form.Items[2].Widget.(*widget.Entry)
+	name := formEntry(form.Items[0].Widget)
+	ports := formEntry(form.Items[2].Widget)
 	httpCheck := form.Items[3].Widget.(*widget.Check)
 
 	if !save.Disabled() {
@@ -498,8 +497,8 @@ func TestServerDialogValidation(t *testing.T) {
 			t.Fatal("Save enabled on open, want disabled (empty name)")
 		}
 
-		name := form.Items[0].Widget.(*widget.Entry)
-		host := form.Items[1].Widget.(*widget.Entry)
+		name := formEntry(form.Items[0].Widget)
+		host := formEntry(form.Items[1].Widget)
 
 		name.SetText("My VPN")
 
@@ -585,8 +584,8 @@ func TestServerDialogURLMode(t *testing.T) {
 			t.Fatalf("URL form has %d items, want the 5 URL rows", len(form.Items))
 		}
 
-		urlEntry := form.Items[0].Widget.(*widget.Entry)
-		name := form.Items[1].Widget.(*widget.Entry)
+		urlEntry := formEntry(form.Items[0].Widget)
+		name := formEntry(form.Items[1].Widget)
 
 		if urlEntry.Text != "" {
 			t.Errorf("URL field = %q on add, want empty (no entry to pre-fill from)", urlEntry.Text)
@@ -647,7 +646,7 @@ func TestServerDialogURLMode(t *testing.T) {
 
 		save := findDialogButton(a.win, "Save")
 
-		urlEntry := findDialogForm(a.win).Items[0].Widget.(*widget.Entry)
+		urlEntry := formEntry(findDialogForm(a.win).Items[0].Widget)
 
 		// A host-only URL with an empty name: the host becomes the name.
 		urlEntry.SetText("vpn.example.org")
@@ -684,7 +683,7 @@ func TestServerDialogURLMode(t *testing.T) {
 
 		defer findDialogPopup(a.win).Hide()
 
-		urlEntry := findDialogForm(a.win).Items[0].Widget.(*widget.Entry)
+		urlEntry := formEntry(findDialogForm(a.win).Items[0].Widget)
 
 		if urlEntry.Text != "https://vpn.example.org:9000/umbralink/tok" {
 			t.Errorf("URL field = %q, want the entry rendered as a URL", urlEntry.Text)

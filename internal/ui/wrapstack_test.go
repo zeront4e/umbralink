@@ -1,0 +1,140 @@
+//go:build !nogui
+
+package ui
+
+import (
+	"image/color"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/zeront4e/umbralink/internal/client"
+)
+
+// TestWrapStackMeasuresAfterWidth proves the stack gives wrapping labels the
+// real width before positioning the next child, including when the width
+// shrinks later (the Settings/HTTP API overlap).
+func TestWrapStackMeasuresAfterWidth(t *testing.T) {
+	test.NewApp().Settings().SetTheme(nil)
+
+	first := widget.NewLabel("A long description that needs several lines at phone width, with words that wrap naturally.")
+	first.Wrapping = fyne.TextWrapWord
+	second := widget.NewLabel("Following control")
+
+	stack := stackWith(newWrapStack(6), first, second)
+	scroll := container.NewVScroll(stack)
+	scroll.Resize(fyne.NewSize(300, 500))
+	stack.Resize(fyne.NewSize(300, stack.MinSize().Height))
+	scroll.Refresh()
+
+	if first.Size().Width != 300 {
+		t.Fatalf("label width = %v, want 300", first.Size().Width)
+	}
+
+	if second.Position().Y < first.Position().Y+first.Size().Height+5 {
+		t.Fatalf("second child at y=%v overlaps first ending at y=%v (label height %v)",
+			second.Position().Y, first.Position().Y+first.Size().Height, first.Size().Height)
+	}
+
+	tallAt300 := stack.MinSize().Height
+
+	// Shrinking the viewport must increase the measured content height instead
+	// of leaving stale positions/heights behind.
+	scroll.Resize(fyne.NewSize(180, 500))
+	stack.Resize(fyne.NewSize(180, 0))
+	scroll.Refresh()
+
+	if stack.MinSize().Height <= tallAt300 {
+		t.Fatalf("height at 180 = %v, want > height at 300 = %v", stack.MinSize().Height, tallAt300)
+	}
+
+	if second.Position().Y < first.Position().Y+first.Size().Height+5 {
+		t.Fatalf("second child overlaps after narrow resize: second y=%v first bottom=%v",
+			second.Position().Y, first.Position().Y+first.Size().Height)
+	}
+}
+
+// TestVerifyPeerDialogWrapsAtPhoneWidth covers the cut-off identity modal:
+// the body must be laid out no wider than the scroll viewport and the peer /
+// server lines must wrap instead of widening the content sideways.
+func TestVerifyPeerDialogWrapsAtPhoneWidth(t *testing.T) {
+	a := newTestApp(t)
+	a.win.Resize(fyne.NewSize(360, 800))
+
+	a.showVerifyPeerDialog(client.PeerInfo{
+		Name:        "open-ring-pi-with-a-very-long-peer-name-that-used-to-overflow",
+		Server:      "copi24.dgs-developm.example.test:8443",
+		Fingerprint: "X/Dq3hqgwLUWffbWUSSb9yT51QcscUfr1Q2x5Tg8o3U=",
+	})
+
+	scroll := findDialogScroll(a.win)
+	if scroll == nil {
+		t.Fatal("verify dialog scroll not found")
+	}
+
+	scroll.Refresh()
+
+	if scroll.Content.Size().Width > scroll.Size().Width+0.5 {
+		t.Fatalf("dialog body width = %v, scroll viewport = %v (content is wider than the modal and would scroll sideways)",
+			scroll.Content.Size().Width, scroll.Size().Width)
+	}
+
+	stack, ok := scroll.Content.(*fyne.Container)
+	if !ok {
+		t.Fatalf("dialog body is %T, want *fyne.Container", scroll.Content)
+	}
+
+	for _, o := range stack.Objects {
+		if o.Size().Width > scroll.Size().Width+0.5 {
+			t.Errorf("%T width = %v exceeds scroll viewport %v", o, o.Size().Width, scroll.Size().Width)
+		}
+	}
+}
+
+// TestScrollInputForwardsWheelAndVerticalDrag proves an Entry no longer
+// consumes the page scroll: both the mouse wheel and a vertical touch drag
+// starting on the input move its surrounding viewport.
+func TestScrollInputForwardsWheelAndVerticalDrag(t *testing.T) {
+	entry := widget.NewEntry()
+	spacer := canvas.NewRectangle(color.NRGBA{})
+	spacer.SetMinSize(fyne.NewSize(10, 800))
+
+	scroll := container.NewVScroll(container.NewVBox(spacer, entry))
+	scroll.Resize(fyne.NewSize(300, 200))
+	input := newScrollInput(scroll, entry)
+	input.Resize(fyne.NewSize(300, 40))
+	catcher := newScrollGestureCatcher(input)
+
+	scroll.ScrollToOffset(fyne.NewPos(0, 0))
+	catcher.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -60)})
+
+	if scroll.Offset.Y <= 0 {
+		t.Fatalf("wheel over input left scroll offset at %v, want > 0", scroll.Offset.Y)
+	}
+
+	scroll.ScrollToOffset(fyne.NewPos(0, 0))
+	catcher.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(0, -30)})
+
+	if scroll.Offset.Y <= 0 {
+		t.Fatalf("vertical drag starting on input left scroll offset at %v, want > 0", scroll.Offset.Y)
+	}
+}
+
+// TestMyServicesEmptyRenderDoesNotDuplicate guards the stale-child bug where
+// rebuilding the empty list left two overlapping "(none)" labels on screen.
+func TestMyServicesEmptyRenderDoesNotDuplicate(t *testing.T) {
+	a := newTestApp(t)
+	a.buildMyServicesTab()
+
+	a.renderMyServicesList(nil, "", map[string]bool{})
+	a.renderMyServicesList(nil, "", map[string]bool{})
+	a.renderMyServicesList(nil, "", map[string]bool{})
+
+	if len(a.myServicesBody.Objects) != 0 {
+		t.Fatalf("empty my-services body has %d objects, want none (no duplicate '(none)' text)", len(a.myServicesBody.Objects))
+	}
+}

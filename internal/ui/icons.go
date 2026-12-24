@@ -334,7 +334,7 @@ func laMoonIcon() fyne.Resource { return laIcon("la-moon", laMoonSVG) }
 // laSunIcon is the light-mode state of the theme toggle.
 func laSunIcon() fyne.Resource { return laIcon("la-sun", laSunSVG) }
 
-// laCogIcon is the fallback icon for a service without a custom image.
+// laCogIcon is the Settings tab icon.
 func laCogIcon() fyne.Resource { return laIcon("la-cog", laCogSVG) }
 
 // laGlobeIcon is the "open in browser" action for an HTTP service.
