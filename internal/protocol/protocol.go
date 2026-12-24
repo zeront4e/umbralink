@@ -76,6 +76,15 @@ const (
 	TypePong Type = 9
 	// TypeErr signals a protocol-level error; payload is a human-readable string.
 	TypeErr Type = 10
+	// TypeServiceNotify is sent by a client to the server to request a
+	// notification for one of the services it exposes.
+	TypeServiceNotify Type = 11
+	// TypeServiceNotifyResult acknowledges a TypeServiceNotify request to the
+	// requesting client (success or a stable error code).
+	TypeServiceNotifyResult Type = 12
+	// TypeServiceNotification is pushed by the server to the clients that are
+	// allowed to receive a service notification.
+	TypeServiceNotification Type = 13
 )
 
 const (
@@ -107,7 +116,15 @@ type Hello struct {
 	AppName string   `json:"app"`
 	Version string   `json:"version"`
 	Nonce   [16]byte `json:"nonce"`
+	// Capabilities advertises optional features understood by the sender.
+	// Older peers ignore the field; new peers use it to avoid sending newer
+	// control message types to peers that would not understand them.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
+
+// CapabilityServiceNotification is advertised by clients and servers that
+// support service notifications (TypeServiceNotify/Result/Notification).
+const CapabilityServiceNotification = "service-notification"
 
 // Auth is the client's authentication message.
 //
@@ -225,6 +242,54 @@ type Topology struct {
 // ServiceAnnounce carries the services a client wants to expose.
 type ServiceAnnounce struct {
 	Services []Service `json:"services"`
+}
+
+// ServiceNotificationRequest asks the server to notify clients that can
+// reach one of the requesting client's services.
+type ServiceNotificationRequest struct {
+	// RequestID is an opaque client-chosen correlation id echoed in the
+	// result message.
+	RequestID string `json:"requestId"`
+	// Service is the name of a service owned by the requesting client.
+	Service string `json:"service"`
+	// Message is the notification body.
+	Message string `json:"message"`
+	// OptionalClientRestriction limits recipients to these client names. Empty
+	// or omitted means every connected client that has access to the service.
+	OptionalClientRestriction []string `json:"optionalClientRestriction,omitempty"`
+}
+
+// ServiceNotificationResult acknowledges a ServiceNotificationRequest.
+type ServiceNotificationResult struct {
+	RequestID string `json:"requestId"`
+	OK        bool   `json:"ok"`
+	ErrorCode string `json:"errorCode,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// Stable service-notification rejection codes (ServiceNotificationResult.ErrorCode).
+const (
+	NotificationErrInvalidRequest     = "invalid-request"
+	NotificationErrInvalidMessage     = "invalid-message"
+	NotificationErrInvalidService     = "invalid-service"
+	NotificationErrServiceNotFound    = "service-not-found"
+	NotificationErrInvalidRestriction = "invalid-restriction"
+	NotificationErrTooLarge           = "notification-too-large"
+)
+
+// ServiceNotification is delivered by the server to each authorized recipient.
+type ServiceNotification struct {
+	// Owner is the authenticated client that owns Service.
+	Owner string `json:"owner"`
+	// Service is the service name (also the notification title).
+	Service string `json:"service"`
+	// Message is the sender-supplied notification body.
+	Message string `json:"message"`
+	// Icon is the service's base64 PNG icon (optional).
+	Icon string `json:"icon,omitempty"`
+	// Sound is the service's base64 WAV/OGG/MP3 notification sound (optional;
+	// set by the server UI). Receiving clients may override it locally.
+	Sound string `json:"sound,omitempty"`
 }
 
 // ServiceStatus reports the reachability of one service of one peer.
@@ -476,7 +541,8 @@ func Decode(r io.Reader) (Envelope, error) {
 func (t Type) valid() bool {
 	switch t {
 	case TypeHello, TypeHelloAck, TypeAuth, TypeAuthResult, TypeTopology,
-		TypeServiceAnnounce, TypeServiceStatus, TypePing, TypePong, TypeErr:
+		TypeServiceAnnounce, TypeServiceStatus, TypePing, TypePong, TypeErr,
+		TypeServiceNotify, TypeServiceNotifyResult, TypeServiceNotification:
 		return true
 	default:
 		return false

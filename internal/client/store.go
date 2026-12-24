@@ -245,6 +245,22 @@ type Settings struct {
 	// LogRetentionHours is how long log entries are kept (0/unset = the
 	// default, 24 hours).
 	LogRetentionHours *int `json:"log-retention-hours,omitempty"`
+	// NotificationMaxPerWindow is the maximum number of service
+	// notifications displayed per window (0/unset = default 10).
+	NotificationMaxPerWindow *int `json:"notification-max-per-window,omitempty"`
+	// NotificationWindowMinutes is the rate-limit window in minutes
+	// (0/unset = default 1 minute).
+	NotificationWindowMinutes *int `json:"notification-window-minutes,omitempty"`
+	// NotificationMutedServices maps "owner/service" to true for services
+	// whose notifications are muted.
+	NotificationMutedServices map[string]bool `json:"notification-muted-services,omitempty"`
+	// NotificationServiceSounds maps "owner/service" to a stored sound file
+	// name in the notification-sounds directory (local override).
+	NotificationServiceSounds map[string]string `json:"notification-service-sounds,omitempty"`
+	// NotificationDefaultSound is a stored sound file name in the
+	// notification-sounds directory used when a service has no local
+	// override (local global sound).
+	NotificationDefaultSound string `json:"notification-default-sound,omitempty"`
 }
 
 // KeepAliveEnabled reports whether automatic reconnection is enabled.
@@ -342,6 +358,37 @@ func (s Settings) LogRetention() time.Duration {
 	hours = clampInt(hours, MinLogRetentionHours, MaxLogRetentionHours)
 
 	return time.Duration(hours) * time.Hour
+}
+
+// Service notification preference defaults and bounds.
+const (
+	DefaultNotificationMaxPerWindow = 10
+	MinNotificationMaxPerWindow     = 1
+	MaxNotificationMaxPerWindow     = 1000
+	DefaultNotificationWindowMin    = 1
+	MinNotificationWindowMinutes    = 1
+	MaxNotificationWindowMinutes    = 1440
+)
+
+// NotificationRateLimit returns the configured notification count and window.
+func (s Settings) NotificationRateLimit() (count int, window time.Duration) {
+	count = DefaultNotificationMaxPerWindow
+
+	if s.NotificationMaxPerWindow != nil {
+		count = *s.NotificationMaxPerWindow
+	}
+
+	count = clampInt(count, MinNotificationMaxPerWindow, MaxNotificationMaxPerWindow)
+
+	minutes := DefaultNotificationWindowMin
+
+	if s.NotificationWindowMinutes != nil {
+		minutes = *s.NotificationWindowMinutes
+	}
+
+	minutes = clampInt(minutes, MinNotificationWindowMinutes, MaxNotificationWindowMinutes)
+
+	return count, time.Duration(minutes) * time.Minute
 }
 
 // EffectiveIdleTimeout returns the idle timeout the session should use, or 0

@@ -213,6 +213,8 @@ func (a *App) refreshSettingsTab() {
 		a.settingsBody.Add(fileRow("Peer verifications", a.trust.Path()))
 	}
 
+	a.buildNotificationSettingsSection()
+
 	a.buildHTTPAPISection()
 
 	a.settingsBody.Add(widget.NewSeparator())
@@ -466,6 +468,12 @@ func (a *App) changeDataDir(dir string) {
 	a.logEnabled = prefs.LoggingEnabled()
 	a.logMinLevel = logbook.ParseLevel(prefs.LogMinLevel())
 	a.logRetention = prefs.LogRetention()
+	notifyMax, notifyWindow := prefs.NotificationRateLimit()
+	a.notifyMax = notifyMax
+	a.notifyWindowMinutes = int(notifyWindow / time.Minute)
+	a.notifyMuted = copyBoolMap(prefs.NotificationMutedServices)
+	a.notifyServiceSounds = copyStringMap(prefs.NotificationServiceSounds)
+	a.notifyDefaultSound = prefs.NotificationDefaultSound
 	a.warnedChanged = make(map[string]bool)
 	// The unlocked keypair belonged to the previous data directory; the new
 	// directory's identity must be unlocked (or generated) on its own.
@@ -497,6 +505,7 @@ func (a *App) changeDataDir(dir string) {
 	// The log history lives in the data directory too; point the live logbook
 	// (and every logger that feeds it) at the new one.
 	a.repointLogbook(dir)
+	a.rebuildNotificationManager()
 	a.applyConnectionSettings()
 	a.setBars("Settings directory: " + dir)
 

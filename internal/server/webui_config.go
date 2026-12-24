@@ -65,6 +65,7 @@ type serviceJSON struct {
 	Name          string     `json:"name"`
 	Description   string     `json:"description"`
 	Icon          string     `json:"icon"`
+	Sound         string     `json:"sound"`
 	HTTP          bool       `json:"http"`
 	Owner         string     `json:"owner"`
 	Ports         []portJSON `json:"ports"`
@@ -116,7 +117,7 @@ func (s *Server) postWebUIStructuredConfig(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 
 	if err != nil {
 		writeWebuiError(w, http.StatusBadRequest, "reading request: "+err.Error())
@@ -293,7 +294,7 @@ func (s *Server) handleWebUIValidateConfig(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 
 	if err != nil {
 		writeWebuiError(w, http.StatusBadRequest, "reading request: "+err.Error())
@@ -416,6 +417,7 @@ func toConfigJSON(f *config.File) configJSON {
 			Name:          s.Name,
 			Description:   s.Description,
 			Icon:          s.Icon,
+			Sound:         s.Sound,
 			HTTP:          s.HTTP,
 			Owner:         s.Owner,
 			Ports:         []portJSON{},

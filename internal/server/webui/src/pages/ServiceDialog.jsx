@@ -7,6 +7,7 @@ import { Callout, Field, Icon, Modal } from '../ui.jsx';
 var formSeq = 0;
 var MAX_ICON_BYTES = 256 * 1024;
 var MAX_ICON_DIM = 512;
+var MAX_SOUND_BYTES = 2 * 1024 * 1024;
 
 function readFileAsDataURL(file) {
   return new Promise(function (resolve, reject) {
@@ -42,6 +43,8 @@ export function ServiceDialog(props) {
   var [draft, setDraft] = useState(function () { return clone(props.service); });
   var [errors, setErrors] = useState({});
   var [iconBusy, setIconBusy] = useState(false);
+  var [soundBusy, setSoundBusy] = useState(false);
+  var busy = iconBusy || soundBusy;
   var formIdRef = useRef(null);
   if (!formIdRef.current) formIdRef.current = 'service-form-' + (++formSeq);
   var radioName = 'service-access-' + formSeq;
@@ -59,7 +62,7 @@ export function ServiceDialog(props) {
     });
     setErrors(function (prev) {
       var next = Object.assign({}, prev);
-      ['name', 'owner', 'description', 'ports', 'access', 'icon'].forEach(function (k) { delete next[k]; });
+      ['name', 'owner', 'description', 'ports', 'access', 'icon', 'sound'].forEach(function (k) { delete next[k]; });
       return next;
     });
   }
@@ -125,6 +128,35 @@ export function ServiceDialog(props) {
     }
   }
 
+  async function onSoundFile(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    var lower = String(file.name || '').toLowerCase();
+    if (!/\.(wav|ogg|mp3)$/.test(lower)) {
+      setErrors(function (prev) { return Object.assign({}, prev, { sound: 'Choose a WAV, OGG or MP3 audio file.' }); });
+      return;
+    }
+    if (file.size > MAX_SOUND_BYTES) {
+      setErrors(function (prev) { return Object.assign({}, prev, { sound: 'The sound file must be 2 MiB or smaller.' }); });
+      return;
+    }
+    setSoundBusy(true);
+    try {
+      var dataUrl = await readFileAsDataURL(file);
+      var comma = dataUrl.indexOf(',');
+      var b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+      if (b64.length > MAX_SOUND_BYTES) {
+        throw new Error('The sound payload is too large (the base64-encoded audio must fit the 2 MiB limit).');
+      }
+      patch(function (d) { d.sound = b64; });
+    } catch (err) {
+      setErrors(function (prev) { return Object.assign({}, prev, { sound: err && err.message ? err.message : String(err) }); });
+    } finally {
+      setSoundBusy(false);
+    }
+  }
+
   function submit(e) {
     e.preventDefault();
     var otherServices = (cfg.services || []).filter(function (_, i) { return i !== props.index; })
@@ -161,14 +193,14 @@ export function ServiceDialog(props) {
   var footer = (
     <>
       <button type="button" onClick={props.onClose}>Cancel</button>
-      <button type="submit" form={formIdRef.current} className="primary" disabled={iconBusy}>
+      <button type="submit" form={formIdRef.current} className="primary" disabled={busy}>
         {isEdit ? 'Apply changes' : 'Add service'}
       </button>
     </>
   );
 
   return (
-    <Modal title={isEdit ? 'Edit service' : 'Add service'} size="wide" onClose={props.onClose} busy={iconBusy} footer={footer}>
+    <Modal title={isEdit ? 'Edit service' : 'Add service'} size="wide" onClose={props.onClose} busy={busy} footer={footer}>
       <form id={formIdRef.current} onSubmit={submit} noValidate>
         <div className="form-grid">
           <Field label="Service name" htmlFor="svc-name" error={errors.name} hint="Lowercase letters, digits and hyphens.">
@@ -303,6 +335,20 @@ export function ServiceDialog(props) {
           {draft['access-all'] && (
             <div className="hint">Every connected client (and the server itself) can reach this service.</div>
           )}
+        </fieldset>
+
+        <fieldset className={'plain-fieldset' + (errors.sound ? ' has-error' : '')}>
+          <legend>Notification sound (WAV, OGG or MP3)</legend>
+          <div className="iconrow">
+            <span className="hint">{draft.sound ? 'Custom notification sound configured.' : 'No custom sound configured.'}</span>
+            <input type="file" accept=".wav,.ogg,.mp3,audio/wav,audio/ogg,audio/mpeg" onChange={onSoundFile} disabled={busy}
+              aria-label="Upload service notification sound" />
+            <button type="button" className="small" disabled={!draft.sound || busy}
+              onClick={function () { patch(function (d) { d.sound = ''; }); }}>Clear</button>
+          </div>
+          <div className="hint">Optional. At most 15 seconds and 2 MiB. Used by service notifications unless a receiving client chooses its own sound.</div>
+          {soundBusy && <div className="hint">Reading audio…</div>}
+          {errors.sound && <div className="field-error" role="alert">{errors.sound}</div>}
         </fieldset>
 
         <fieldset className={'plain-fieldset' + (errors.icon ? ' has-error' : '')}>

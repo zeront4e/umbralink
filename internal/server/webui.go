@@ -690,7 +690,7 @@ func (s *Server) saveWebUIConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 
 	if err != nil {
 		writeWebuiError(w, http.StatusBadRequest, "reading request: "+err.Error())
@@ -845,7 +845,7 @@ func (s *Server) handleWebUIJoinApprove(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 
 	if err != nil {
 		writeWebuiError(w, http.StatusBadRequest, "reading request: "+err.Error())
@@ -941,7 +941,7 @@ func (s *Server) handleWebUIJoinReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
 
 	if err != nil {
 		writeWebuiError(w, http.StatusBadRequest, "reading request: "+err.Error())

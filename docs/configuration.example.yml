@@ -171,6 +171,10 @@ services:
     description: "Server-hosted web app (listens on 127.0.0.1:80)"
     # Optional icon: base64-encoded PNG, shown in the GUI next to the name.
     icon: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    # Optional notification sound for service notifications (base64 WAV, OGG
+    # Vorbis or MP3; up to 15 seconds, 2 MiB decoded). Shown as the service
+    # notification sound unless a receiving client overrides it locally.
+    # sound: "<base64 audio>"
     # Marks this as an HTTP (web) service. The client GUI and the server web
     # UI then offer a browser button / link that opens it at
     # http://<owner's loopback ip>:<first tcp port>/. Default: false.

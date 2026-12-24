@@ -79,6 +79,13 @@ type GetStatusResponse struct {
 	Server      *ServerStatus `json:"server,omitempty" doc:"Present when the API is served by a server."`
 }
 
+// SendServiceNotificationRequest is the input of send-service-notification.
+type SendServiceNotificationRequest struct {
+	Service                   string   `json:"service" doc:"Name of a service that the client serving this API provides."`
+	Message                   string   `json:"message" doc:"Notification message text."`
+	OptionalClientRestriction []string `json:"optionalClientRestriction,omitempty" doc:"Optional client names that should receive the notification. Empty or omitted means every connected client with access to the service. Names still must have access to the service."`
+}
+
 // ClientStatus describes the GUI client's saved servers and the currently
 // reachable peers. It is a point-in-time snapshot and does not include join
 // paths, certificate pins or identity keys.

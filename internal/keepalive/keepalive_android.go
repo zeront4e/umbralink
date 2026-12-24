@@ -33,6 +33,7 @@ char *ka_app_data_dir(void);
 int ka_runtime_available(void);
 int ka_camera_capture(const char *out_path, int timeout_ms, char *errbuf, size_t errbuf_len);
 int ka_open_url(const char *url, char *errbuf, size_t errbuf_len);
+int ka_notify(const char *title, const char *message, const char *icon, const char *small_icon, const char *sound, const char *marker, int notif_id, char *errbuf, size_t errbuf_len);
 */
 import "C"
 
@@ -188,6 +189,63 @@ func OpenURL(url string) error {
 		msg := C.GoString(&errbuf[0])
 		if msg == "" {
 			msg = "open url failed"
+		}
+		return errors.New(msg)
+	}
+}
+
+// NotifyMediaDir is the fixed app-files subdirectory shared with the Java
+// notification bridge (NotificationPoster.java) and content provider.
+const NotifyMediaDir = "umbralink-notify"
+
+// Notification describes a notification for the Android Java bridge. The
+// file fields are base names inside the icons/sounds/markers subdirectories of
+// NotifyMediaDir (never paths, so Java never resolves arbitrary files).
+type Notification struct {
+	Title         string
+	Message       string
+	IconFile      string
+	SmallIconFile string
+	SoundFile     string
+	MarkerFile    string
+	ID            int
+}
+
+// Notify dispatches a notification to the Android Java receiver. It returns
+// ErrNoRuntime when the JavaVM could not be located, or an error when the
+// runtime methods/context were unavailable. The Java side reports delivery
+// status through the marker file named in Notification.MarkerFile.
+func Notify(n Notification) error {
+	mu.Lock()
+	defer mu.Unlock()
+
+	cTitle := C.CString(n.Title)
+	defer C.free(unsafe.Pointer(cTitle))
+	cMessage := C.CString(n.Message)
+	defer C.free(unsafe.Pointer(cMessage))
+	cIcon := C.CString(n.IconFile)
+	defer C.free(unsafe.Pointer(cIcon))
+	cSmall := C.CString(n.SmallIconFile)
+	defer C.free(unsafe.Pointer(cSmall))
+	cSound := C.CString(n.SoundFile)
+	defer C.free(unsafe.Pointer(cSound))
+	cMarker := C.CString(n.MarkerFile)
+	defer C.free(unsafe.Pointer(cMarker))
+
+	errbuf := make([]C.char, 512)
+
+	rc := C.ka_notify(cTitle, cMessage, cIcon, cSmall, cSound, cMarker,
+		C.int(n.ID), &errbuf[0], C.size_t(len(errbuf)))
+
+	switch int(rc) {
+	case 0:
+		return nil
+	case -1:
+		return ErrNoRuntime
+	default:
+		msg := C.GoString(&errbuf[0])
+		if msg == "" {
+			msg = "notification dispatch failed"
 		}
 		return errors.New(msg)
 	}

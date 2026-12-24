@@ -165,6 +165,20 @@ func (a *App) serviceRow(peer protocol.Peer, svc protocol.Service, svcStatus map
 		}
 	}
 
+	notifLabel := "Notifications"
+	notifIcon := laVolumeUpIcon()
+
+	if a.serviceNotificationMuted(peer.ID, svc.Name) {
+		notifLabel = "Muted"
+		notifIcon = laVolumeMuteIcon()
+	}
+
+	notifBtn := widget.NewButtonWithIcon(notifLabel, notifIcon, func() {
+		a.showServiceNotificationsDialog(peer.ID, svc.Name)
+	})
+	notifBtn.Importance = widget.LowImportance
+	objects = append(objects, container.NewHBox(notifBtn))
+
 	return container.NewBorder(nil, nil, icon,
 		a.serviceStatusIcon(peer.ID+"/"+svc.Name, svcStatus),
 		container.NewVBox(objects...))

@@ -1694,6 +1694,255 @@ void ka_foreground_stop(void) {
 	ka_done(vm, env, attached);
 }
 
+/* --- notifications -----------------------------------------------------
+ *
+ * Notifications are posted by NotificationReceiver.java /
+ * NotificationActivity.java (compiled into classes2.dex), which run on the
+ * app's main thread with the full android.* method table. This side only
+ * builds an action intent and broadcasts it with Context.sendBroadcast if
+ * that lookup resolves on the attached JNI thread; otherwise it falls back to
+ * launching NotificationActivity with the verified Context.startActivity
+ * path (the same path the FGS trampoline uses).
+ */
+#define NOTIFY_ACTION "io.umbralink.action.NOTIFY"
+#define NOTIFY_FLAG_FOREGROUND_NEW_TASK 0x10000000 /* FLAG_RECEIVER_FOREGROUND / FLAG_ACTIVITY_NEW_TASK */
+
+/* new_string_utf8 converts standard UTF-8 (including 4-byte supplementary
+ * characters) to a Java String. NewStringUTF expects modified UTF-8, which
+ * rejects/emits wrong data for emoji and other non-BMP characters. */
+static jstring new_string_utf8(JNIEnv *env, const char *s) {
+	if (s == NULL) {
+		s = "";
+	}
+
+	size_t n = strlen(s);
+	jchar *buf = (jchar *)malloc((n + 1) * sizeof(jchar));
+
+	if (buf == NULL) {
+		return NULL;
+	}
+
+	size_t out = 0;
+	size_t i = 0;
+
+	while (i < n) {
+		unsigned char c = (unsigned char)s[i];
+		unsigned int cp = 0xFFFD;
+		size_t extra = 0;
+
+		if (c < 0x80) {
+			cp = c;
+		} else if ((c & 0xE0) == 0xC0 && i + 1 < n) {
+			cp = ((unsigned int)(c & 0x1F) << 6) |
+				((unsigned int)((unsigned char)s[i + 1] & 0x3F));
+			extra = 1;
+		} else if ((c & 0xF0) == 0xE0 && i + 2 < n) {
+			cp = ((unsigned int)(c & 0x0F) << 12) |
+				((unsigned int)((unsigned char)s[i + 1] & 0x3F) << 6) |
+				((unsigned int)((unsigned char)s[i + 2] & 0x3F));
+			extra = 2;
+		} else if ((c & 0xF8) == 0xF0 && i + 3 < n) {
+			cp = ((unsigned int)(c & 0x07) << 18) |
+				((unsigned int)((unsigned char)s[i + 1] & 0x3F) << 12) |
+				((unsigned int)((unsigned char)s[i + 2] & 0x3F) << 6) |
+				((unsigned int)((unsigned char)s[i + 3] & 0x3F));
+			extra = 3;
+		}
+
+		if (cp > 0x10FFFF) {
+			cp = 0xFFFD;
+		}
+
+		if (cp <= 0xFFFF) {
+			buf[out++] = (jchar)cp;
+		} else {
+			cp -= 0x10000;
+			buf[out++] = (jchar)(0xD800 + (cp >> 10));
+			buf[out++] = (jchar)(0xDC00 + (cp & 0x3FF));
+		}
+
+		i += extra + 1;
+	}
+
+	jstring result = (*env)->NewString(env, buf, (jsize)out);
+
+	free(buf);
+
+	return result;
+}
+
+static int notify_put_extra(JNIEnv *env, jobject intent, jmethodID putExtraSS,
+		const char *key, const char *value) {
+	jstring k = (*env)->NewStringUTF(env, key);
+	jstring v = new_string_utf8(env, value == NULL ? "" : value);
+
+	if (k == NULL || v == NULL) {
+		if (k != NULL) (*env)->DeleteLocalRef(env, k);
+		if (v != NULL) (*env)->DeleteLocalRef(env, v);
+		return -1;
+	}
+
+	(*env)->CallObjectMethod(env, intent, putExtraSS, k, v);
+
+	int failed = (*env)->ExceptionCheck(env) ? 1 : 0;
+
+	if (failed) {
+		(*env)->ExceptionClear(env);
+	}
+
+	(*env)->DeleteLocalRef(env, k);
+	(*env)->DeleteLocalRef(env, v);
+
+	return failed ? -1 : 0;
+}
+
+static int notify_impl(JNIEnv *env, const char *title, const char *message,
+		const char *icon, const char *small_icon, const char *sound,
+		const char *marker, int notif_id, char *err, size_t errlen) {
+	jobject ctx = app_context(env);
+
+	if (ctx == NULL) {
+		snprintf(err, errlen, "could not obtain the application context");
+		return -2;
+	}
+
+	jclass ctxClass = find_class(env, "android/content/Context");
+	jclass intentClass = find_class(env, "android/content/Intent");
+
+	if (ctxClass == NULL || intentClass == NULL) {
+		snprintf(err, errlen, "Android runtime classes not found (Context, Intent)");
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	jmethodID intentInit = find_method(env, intentClass, "<init>", "(Ljava/lang/String;)V");
+	jmethodID putExtraSS = find_method(env, intentClass, "putExtra",
+		"(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+	jmethodID addFlags = find_method(env, intentClass, "addFlags", "(I)Landroid/content/Intent;");
+	jmethodID sendBroadcast = find_method(env, ctxClass, "sendBroadcast",
+		"(Landroid/content/Intent;)V");
+	jmethodID setPackage = find_method(env, intentClass, "setPackage",
+		"(Ljava/lang/String;)Landroid/content/Intent;");
+	jmethodID startActivity = find_method(env, ctxClass, "startActivity",
+		"(Landroid/content/Intent;)V");
+
+	/* Use the broadcast path only when we can target our own package
+	 * explicitly (package-targeted broadcasts are exempt from Android 8+
+	 * manifest-receiver implicit-broadcast restrictions). Otherwise use
+	 * the activity trampoline with the verified startActivity lookup. */
+	int use_broadcast = (sendBroadcast != NULL && setPackage != NULL);
+
+	if (intentInit == NULL || putExtraSS == NULL || addFlags == NULL ||
+		(!use_broadcast && startActivity == NULL)) {
+		snprintf(err, errlen, "Android runtime methods not found (Intent/Context notification dispatch)");
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	jstring action = (*env)->NewStringUTF(env, NOTIFY_ACTION);
+	jobject intent = NULL;
+
+	if (action != NULL) {
+		intent = (*env)->NewObject(env, intentClass, intentInit, action);
+		(*env)->ExceptionClear(env);
+		(*env)->DeleteLocalRef(env, action);
+	}
+
+	if (intent == NULL) {
+		snprintf(err, errlen, "could not create the notification intent");
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	char idbuf[32];
+	snprintf(idbuf, sizeof idbuf, "%d", notif_id);
+
+	int put_failed =
+		notify_put_extra(env, intent, putExtraSS, "title", title) ||
+		notify_put_extra(env, intent, putExtraSS, "message", message) ||
+		notify_put_extra(env, intent, putExtraSS, "icon", icon) ||
+		notify_put_extra(env, intent, putExtraSS, "small_icon", small_icon) ||
+		notify_put_extra(env, intent, putExtraSS, "sound", sound) ||
+		notify_put_extra(env, intent, putExtraSS, "marker", marker) ||
+		notify_put_extra(env, intent, putExtraSS, "id", idbuf);
+
+	if (put_failed) {
+		snprintf(err, errlen, "could not attach notification extras");
+		(*env)->DeleteLocalRef(env, intent);
+		(*env)->DeleteLocalRef(env, ctxClass);
+		(*env)->DeleteLocalRef(env, intentClass);
+		(*env)->DeleteLocalRef(env, ctx);
+		return -2;
+	}
+
+	if (use_broadcast) {
+		jstring pkg = (*env)->NewStringUTF(env, "io.umbralink");
+		if (pkg != NULL) {
+			(*env)->CallObjectMethod(env, intent, setPackage, pkg);
+			(*env)->ExceptionClear(env);
+			(*env)->DeleteLocalRef(env, pkg);
+		} else {
+			use_broadcast = 0;
+		}
+	}
+
+	(*env)->CallObjectMethod(env, intent, addFlags, NOTIFY_FLAG_FOREGROUND_NEW_TASK);
+	(*env)->ExceptionClear(env);
+
+	if (use_broadcast) {
+		(*env)->CallVoidMethod(env, ctx, sendBroadcast, intent);
+	} else {
+		LOGW("notify: package-targeted broadcast unavailable; using activity trampoline");
+		(*env)->CallVoidMethod(env, ctx, startActivity, intent);
+	}
+
+	if ((*env)->ExceptionOccurred(env) != NULL) {
+		cam_exception(env, err, errlen, "dispatch notification");
+	} else {
+		LOGI("notification intent dispatched (id=%d)", notif_id);
+	}
+
+	(*env)->DeleteLocalRef(env, intent);
+	(*env)->DeleteLocalRef(env, ctxClass);
+	(*env)->DeleteLocalRef(env, intentClass);
+	(*env)->DeleteLocalRef(env, ctx);
+
+	return err[0] != '\0' ? -2 : 0;
+}
+
+int ka_notify(const char *title, const char *message, const char *icon,
+		const char *small_icon, const char *sound, const char *marker,
+		int notif_id, char *errbuf, size_t errbuf_len) {
+	char err[512];
+
+	err[0] = '\0';
+
+	JavaVM *vm = NULL;
+	int attached = 0;
+	JNIEnv *env = ka_env(&vm, &attached);
+
+	if (env == NULL) {
+		return -1;
+	}
+
+	int rc = notify_impl(env, title, message, icon, small_icon, sound, marker,
+		notif_id, err, sizeof err);
+
+	ka_done(vm, env, attached);
+
+	if (rc != 0 && errbuf != NULL && errbuf_len > 0) {
+		snprintf(errbuf, errbuf_len, "%s", err);
+	}
+
+	return rc;
+}
+
 /* ka_runtime_available reports whether a JNIEnv can be obtained for the
  * current thread (0/1). It is a cheap probe: the JavaVM lookup is cached. */
 int ka_runtime_available(void) {

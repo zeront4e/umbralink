@@ -350,6 +350,13 @@ func laListIcon() fyne.Resource { return laIcon("la-list", laListSVG) }
 // device's broadcast mark).
 func myServicesIcon() fyne.Resource { return laIcon("my-services", myServicesSVG) }
 
+// laFileAudioIcon is used for choosing a notification sound.
+func laFileAudioIcon() fyne.Resource { return laIcon("la-file-audio", laFileAudioSVG) }
+
+// laVolumeUpIcon / laVolumeMuteIcon represent per-service notification state.
+func laVolumeUpIcon() fyne.Resource   { return laIcon("la-volume-up", laVolumeUpSVG) }
+func laVolumeMuteIcon() fyne.Resource { return laIcon("la-volume-mute", laVolumeMuteSVG) }
+
 // laColoredIcon wraps an embedded SVG as an icon tinted with the given theme
 // color (instead of the foreground), so a status dot or mark keeps its
 // signal color in both dark and light mode.

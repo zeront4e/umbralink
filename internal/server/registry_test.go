@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zeront4e/umbralink/internal/config"
 	"github.com/zeront4e/umbralink/internal/protocol"
 )
 
@@ -180,5 +181,43 @@ func TestValidateAnnounceRejectsBadFields(t *testing.T) {
 				t.Fatalf("validateAnnounce(%s) = %q, want %q in error", tc.name, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestServicesForAnnouncedInheritsConfiguredMetadata(t *testing.T) {
+	cfg := config.NewDefault()
+	cfg.Services = []config.ServiceConfig{{
+		Name:        "basalt",
+		Description: "server description",
+		Icon:        "server-icon",
+		HTTP:        true,
+		Owner:       "alice",
+		Ports:       []config.ServicePortConfig{{Port: 4201, Protocol: "tcp"}},
+		Access:      config.Access{All: true},
+	}}
+
+	announced := []protocol.Service{{
+		Name:  "basalt",
+		Ports: []protocol.ServicePort{{Port: 4201, Protocol: "tcp"}},
+	}}
+
+	svcs := servicesFor("alice", cfg, announced)
+
+	if len(svcs) != 1 {
+		t.Fatalf("services = %+v", svcs)
+	}
+
+	got := svcs[0]
+
+	if got.Icon != "server-icon" || got.Description != "server description" {
+		t.Fatalf("announced service wiped configured metadata: %+v", got)
+	}
+
+	// A non-empty announced icon still overrides the configured one.
+	announced[0].Icon = "client-icon"
+	svcs = servicesFor("alice", cfg, announced)
+
+	if svcs[0].Icon != "client-icon" {
+		t.Fatalf("announced icon did not override: %+v", svcs[0])
 	}
 }

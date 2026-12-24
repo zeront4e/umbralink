@@ -34,6 +34,7 @@ import (
 	"github.com/zeront4e/umbralink/internal/platform"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
+	"github.com/zeront4e/umbralink/internal/servicenotify"
 	"github.com/zeront4e/umbralink/internal/version"
 )
 
@@ -135,6 +136,14 @@ type App struct {
 	idleDisconnect bool
 	idleTimeout    time.Duration
 	reconnectMax   time.Duration
+
+	// Service notification preferences and the receiver manager (settings.json).
+	notifyMgr           *servicenotify.Manager
+	notifyMax           int
+	notifyWindowMinutes int
+	notifyDefaultSound  string
+	notifyMuted         map[string]bool
+	notifyServiceSounds map[string]string
 
 	mu         sync.Mutex
 	connecting bool
@@ -370,6 +379,12 @@ func Run(opts Options) error {
 	a.idleDisconnect = prefs.IdleDisconnectEnabled()
 	a.idleTimeout = prefs.IdleTimeout()
 	a.reconnectMax = prefs.ReconnectMaxDelay()
+	notifyMax, notifyWindow := prefs.NotificationRateLimit()
+	a.notifyMax = notifyMax
+	a.notifyWindowMinutes = int(notifyWindow / time.Minute)
+	a.notifyMuted = copyBoolMap(prefs.NotificationMutedServices)
+	a.notifyServiceSounds = copyStringMap(prefs.NotificationServiceSounds)
+	a.notifyDefaultSound = prefs.NotificationDefaultSound
 
 	// The client log: a bounded, retention-pruned history in the data
 	// directory, fed by every line the app and the transport core log. The
@@ -397,6 +412,8 @@ func Run(opts Options) error {
 	a.logger = log.New(a.logFanout, "", 0)
 
 	a.logger.Printf("--- umbralink %s started (data dir %s) ---", version.Version, dataDir)
+
+	a.rebuildNotificationManager()
 
 	a.initHTTPAPI(dataDir)
 
@@ -745,18 +762,28 @@ func (a *App) saveSettings() {
 	logEnabled := a.logEnabled
 	logLevel := a.logMinLevel.String()
 	logRetentionHours := int(a.logRetention / time.Hour)
+	notifyMax := a.notifyMax
+	notifyWindowMinutes := a.notifyWindowMinutes
+	notifyDefaultSound := a.notifyDefaultSound
+	notifyMuted := copyBoolMap(a.notifyMuted)
+	notifyServiceSounds := copyStringMap(a.notifyServiceSounds)
 
 	st := client.Settings{
-		Theme:               a.currentThemeName(),
-		RequireVerified:     a.requireVerified,
-		TrustIntroShown:     a.trustIntroShown,
-		KeepAlive:           &keepAlive,
-		IdleDisconnect:      &idleDisconnect,
-		IdleTimeoutMinutes:  &idleMinutes,
-		ReconnectMaxSeconds: &reconnectSeconds,
-		LogEnabled:          &logEnabled,
-		LogLevel:            logLevel,
-		LogRetentionHours:   &logRetentionHours,
+		Theme:                     a.currentThemeName(),
+		RequireVerified:           a.requireVerified,
+		TrustIntroShown:           a.trustIntroShown,
+		KeepAlive:                 &keepAlive,
+		IdleDisconnect:            &idleDisconnect,
+		IdleTimeoutMinutes:        &idleMinutes,
+		ReconnectMaxSeconds:       &reconnectSeconds,
+		LogEnabled:                &logEnabled,
+		LogLevel:                  logLevel,
+		LogRetentionHours:         &logRetentionHours,
+		NotificationMaxPerWindow:  &notifyMax,
+		NotificationWindowMinutes: &notifyWindowMinutes,
+		NotificationMutedServices: notifyMuted,
+		NotificationServiceSounds: notifyServiceSounds,
+		NotificationDefaultSound:  notifyDefaultSound,
 	}
 
 	a.mu.Unlock()
@@ -1305,6 +1332,9 @@ func (a *App) dialSession(ctx context.Context, entry *client.ServerEntry, id *cl
 				a.svcStatus[st.Peer+"/"+st.Service] = st.Reachable
 				a.mu.Unlock()
 				fyne.Do(a.rebuildServicesTab)
+			},
+			OnServiceNotification: func(n protocol.ServiceNotification) {
+				a.handleServiceNotification(n)
 			},
 		},
 	})

@@ -263,6 +263,62 @@ Hints:
   is not the same as reachable.
 - Service icons, access lists and public keys are not included.
 
+### `send-service-notification`
+
+`POST /api/v1/actions/send-service-notification`
+
+**Purpose:** broadcast a notification for one of the services this client
+provides to the other connected clients that are allowed to access it.
+Client-side only. Requires a valid Bearer token from this client's API.
+
+**Request:** required JSON object (`SendServiceNotificationRequest`):
+
+```json
+{
+  "service": "service-a",
+  "message": "The backup finished.",
+  "optionalClientRestriction": ["device-c", "device-d"]
+}
+```
+
+- `service` (required): name of a service **this client provides** (a service
+  configured for it on the server, or one announced from its My services).
+  The authenticated client is the service owner; a client can never send a
+  notification for another client's or the server's service.
+- `message` (required): notification body, 1-2000 characters.
+- `optionalClientRestriction` (optional): if omitted or `[]`, every connected
+  client with access to the service receives the notification. If non-empty,
+  only the listed connected clients receive it; every listed client must be a
+  configured client that has access to the service, and duplicates or the
+  service owner itself are rejected with `422`.
+
+**Response:** `204 No Content` (no body). Rejections:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `422` | `invalid-service`, `service-not-found` | the service name is invalid or is not provided by this client |
+| `422` | `invalid-message` | missing or too-long message |
+| `422` | `invalid-restriction` | invalid, duplicate, unknown or unauthorized restricted client, or the service owner itself |
+| `503` | `not-connected` | this client has no active session |
+| `503` | `notifications-unsupported` | the connected server does not advertise service-notification support |
+| `503` | `notification-timeout` | the server did not acknowledge the request in time |
+
+**Delivery:** the server validates ownership and recipient access, then pushes
+a `ServiceNotification` control message only to the selected connected clients
+that also advertised the service-notification capability (older clients are
+skipped rather than disconnected). The notification title is the service name,
+the icon is the service icon, and the sound is the service sound configured in
+the server UI for that service (WAV/OGG/MP3, optional).
+
+Receiving clients apply their own settings before displaying anything: a
+per-service mute toggle (Services tab → Notifications), a local per-service
+sound override, a local global custom sound, and a sliding-window rate limit
+(default 10 notifications per minute). Local sound precedence is per-service
+override > local global sound > server-configured service sound > OS default.
+Notifications suppressed by mute or the local rate limit are not shown.
+Broadcasting does not count as tunnel activity, and sending clients do not
+receive their own notification.
+
 ## Access log
 
 Every request to an action path is recorded, whether it succeeded, was

@@ -81,6 +81,11 @@ type session struct {
 	// session (accounted atomically by the server's stream accept loop).
 	openStreams int64
 
+	// serviceNotifications records that the client advertised the
+	// service-notification capability in its Hello. Set during the handshake
+	// before the session is published in Server.state.live.
+	serviceNotifications bool
+
 	log *log.Logger
 }
 
@@ -191,12 +196,20 @@ func (s *Server) handshake(sess *session, remote string, isJoinPath bool) (*clie
 	// by the frame limit; sanitize them before they reach the log ring.
 	sess.log.Printf("hello from client: app=%s version=%s", sanitizeLog(hello.AppName, 128), sanitizeLog(hello.Version, 128))
 
+	for _, capability := range hello.Capabilities {
+		if capability == protocol.CapabilityServiceNotification {
+			sess.serviceNotifications = true
+			break
+		}
+	}
+
 	nonce := makeNonce()
 
 	ack, _ := protocol.EncodeJSON(&protocol.Hello{
-		AppName: version.Name,
-		Version: version.Version,
-		Nonce:   nonce,
+		AppName:      version.Name,
+		Version:      version.Version,
+		Nonce:        nonce,
+		Capabilities: []string{protocol.CapabilityServiceNotification},
 	})
 
 	if err := sess.send(protocol.TypeHelloAck, ack); err != nil {
@@ -449,6 +462,18 @@ func (s *Server) controlLoop(sess *session) {
 				// throttled so an idle fleet is not woken every few seconds.
 				s.publishServiceStatus(st)
 			}
+		case protocol.TypeServiceNotify:
+			var req protocol.ServiceNotificationRequest
+			if err := protocol.DecodeJSON(env.Data, &req); err != nil {
+				sess.sendJSON(protocol.TypeServiceNotifyResult, &protocol.ServiceNotificationResult{
+					OK:        false,
+					ErrorCode: protocol.NotificationErrInvalidRequest,
+					Error:     "malformed service notification request",
+				})
+				continue
+			}
+
+			s.handleServiceNotification(sess, req)
 		case protocol.TypePing:
 			_ = sess.send(protocol.TypePong, env.Data)
 		case protocol.TypeErr:

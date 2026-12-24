@@ -290,16 +290,19 @@ func TestAuditServiceRowOmitsBrowserButtonForNonLoopback(t *testing.T) {
 	svc := protocol.Service{Name: "web", HTTP: true,
 		Ports: []protocol.ServicePort{{Port: 8080, Protocol: "tcp"}}}
 
+	// Every row has the per-service Notifications button; the loopback HTTP
+	// row additionally gets the browser button, while the non-loopback row
+	// must not get one.
 	row := a.serviceRow(protocol.Peer{ID: "a", LocalIP: "127.0.42.5"}, svc, map[string]bool{}, "self")
 
-	if n := auditCountButtons(row); n != 1 {
-		t.Fatalf("loopback row has %d buttons, want 1", n)
+	if n := auditCountButtons(row); n != 2 {
+		t.Fatalf("loopback row has %d buttons, want 2 (browser + notifications)", n)
 	}
 
 	row = a.serviceRow(protocol.Peer{ID: "a", LocalIP: "10.0.0.5"}, svc, map[string]bool{}, "self")
 
-	if n := auditCountButtons(row); n != 0 {
-		t.Fatalf("non-loopback row has %d buttons, want 0 (the address is shown without a button)", n)
+	if n := auditCountButtons(row); n != 1 {
+		t.Fatalf("non-loopback row has %d buttons, want 1 (notifications only; no browser button)", n)
 	}
 }
 

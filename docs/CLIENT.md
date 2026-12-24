@@ -163,6 +163,22 @@ The **Log** tab shows what the client actually did and is doing - connects and d
 
 The history lives in `umbralink.log` in the client data directory, one JSON object per line (`{"t":<unix ms>,"l":"info","m":"..."}`), so it can be grepped or attached to a bug report. It is bounded: the in‑memory ring keeps the most recent 5000 lines, the file is rewritten as entries expire, and the tab renders at most the most recent 500 matching entries (the notice above the list says when a narrower span is needed). The console output keeps going to stderr with a timestamp and level regardless of these settings. The log settings are saved in `settings.json`.
 
+## Service notifications (GUI and headless)
+
+Other clients can broadcast a notification for one of their services to the
+clients that can access it. In the GUI:
+
+- **Settings → Notifications** sets the maximum service notifications per time
+  window (default **10 per 1 minute**) and a local global custom sound.
+- Every service row in the **Services** tab has a **Notifications** button to
+  mute that service and choose a per-service sound override (the button shows
+  **Muted** while muted).
+- Sound precedence: per-service override > global custom sound > server UI
+  service sound > OS default. Supported formats are WAV, OGG Vorbis and MP3.
+- The headless client reads the same `settings.json` preferences from the
+  data directory (defaults: not muted, 10 per minute) and works when a
+  desktop notification environment is available; otherwise it logs a warning.
+
 ## Pinning the server certificate
 
 Trust on first use via the fingerprint the server prints:

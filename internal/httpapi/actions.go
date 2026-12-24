@@ -65,6 +65,11 @@ func Conflict(code, detail string) *ProblemError {
 	return &ProblemError{Status: http.StatusConflict, Code: code, Title: "Conflict", Detail: detail}
 }
 
+// Unavailable reports a dependency that is temporarily unavailable (HTTP 503).
+func Unavailable(code, detail string) *ProblemError {
+	return &ProblemError{Status: http.StatusServiceUnavailable, Code: code, Title: "Service unavailable", Detail: detail}
+}
+
 // ActionSpec is the typed definition of one action. Register turns it into a
 // route, request decoder and OpenAPI operation at once, so the documentation
 // cannot drift from what is served.

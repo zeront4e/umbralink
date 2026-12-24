@@ -57,6 +57,7 @@ export function newService(owner) {
     name: '',
     description: '',
     icon: '',
+    sound: '',
     http: false,
     owner: owner || 'server',
     ports: [{ port: 0, protocol: 'tcp' }],

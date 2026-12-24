@@ -44,7 +44,25 @@ func servicesFor(peer string, cfg *config.File, announced []protocol.Service) []
 	}
 
 	for _, svc := range announced {
-		if _, exists := byName[svc.Name]; !exists {
+		prev, exists := byName[svc.Name]
+
+		if exists {
+			// An announcement overrides the configured metadata, but a bare
+			// client announcement (no icon/description/ports) must not wipe
+			// metadata configured on the server (for example the service
+			// icon uploaded in the server UI).
+			if svc.Icon == "" {
+				svc.Icon = prev.Icon
+			}
+
+			if svc.Description == "" {
+				svc.Description = prev.Description
+			}
+
+			if len(svc.Ports) == 0 {
+				svc.Ports = prev.Ports
+			}
+		} else {
 			order = append(order, svc.Name)
 		}
 

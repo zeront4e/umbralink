@@ -82,6 +82,16 @@
 			</intent-filter>
 		</activity>
 
+		<activity android:name=".NotificationActivity"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar">
+			<intent-filter>
+				<action android:name="io.umbralink.action.NOTIFY" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</activity>
+
 		<activity android:name="org.golang.app.GoNativeActivity"
 			android:label="umbralink"
 			android:configChanges="orientation|keyboardHidden|uiMode"
@@ -93,6 +103,25 @@
 				<category android:name="android.intent.category.LAUNCHER" />
 			</intent-filter>
 		</activity>
+
+		<receiver android:name=".NotificationReceiver"
+			android:exported="true"
+			android:permission="io.umbralink.permission.INTERNAL">
+			<intent-filter>
+				<action android:name="io.umbralink.action.NOTIFY" />
+				<category android:name="android.intent.category.DEFAULT" />
+			</intent-filter>
+		</receiver>
+
+		<!-- Read-only provider for custom notification sounds: notification
+		     channels keep content:// URIs for the lifetime of the install, so
+		     the sound files need a stable content URI. It serves only
+		     hash-named WAV/OGG/MP3 files from the app's private notification
+		     media directory. -->
+		<provider android:name=".NotificationContentProvider"
+			android:authorities="io.umbralink.notify"
+			android:exported="true"
+			android:grantUriPermissions="false" />
 
 		<receiver android:name="org.golang.app.FyneNotificationReceiver"
 			android:exported="false" />

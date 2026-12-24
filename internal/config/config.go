@@ -27,6 +27,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/zeront4e/umbralink/internal/notify"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
 )
@@ -630,12 +631,48 @@ func ValidateIcon(b64 string) error {
 	return nil
 }
 
+// Service sound limits. Sounds are base64 WAV/OGG/MP3 payloads used as the
+// notification sound for the service; they are validated with the same
+// decoder/limits as client notifications (see internal/notify).
+const (
+	// MaxSoundBytes bounds the base64 sound payload per service.
+	MaxSoundBytes = (notify.MaxSoundBytes/3 + 1) * 4
+)
+
+// ValidateSound checks that a base64 service sound is a valid WAV, OGG Vorbis
+// or MP3 notification sound within the notification limits. An empty sound is
+// valid (sounds are optional).
+func ValidateSound(b64 string) error {
+	if b64 == "" {
+		return nil
+	}
+
+	if len(b64) > MaxSoundBytes {
+		return fmt.Errorf("sound too large (%d > %d bytes)", len(b64), MaxSoundBytes)
+	}
+
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
+
+	if err != nil {
+		return fmt.Errorf("sound is not valid base64: %w", err)
+	}
+
+	if _, err := notify.ValidateSound(data); err != nil {
+		return fmt.Errorf("sound is invalid: %w", err)
+	}
+
+	return nil
+}
+
 // ServiceConfig is one configured service, exposed by the server or a client.
 type ServiceConfig struct {
 	// Name is the service name (unique per owner).
 	Name        string `yaml:"name"`
 	Description string `yaml:"description,omitempty"`
 	Icon        string `yaml:"icon,omitempty"` // base64 PNG
+	// Sound is an optional base64 WAV/OGG/MP3 notification sound for
+	// notifications broadcast for this service.
+	Sound string `yaml:"sound,omitempty"`
 	// HTTP marks the service as an HTTP (web) service: the GUI and the web
 	// UI show a browser button that opens it at
 	// http://<peer local IP>:<first tcp port>/.
@@ -982,6 +1019,10 @@ func (f *File) validateServices() error {
 		seen[key] = true
 
 		if err := ValidateIcon(s.Icon); err != nil {
+			return fmt.Errorf("service %q: %w", s.Name, err)
+		}
+
+		if err := ValidateSound(s.Sound); err != nil {
 			return fmt.Errorf("service %q: %w", s.Name, err)
 		}
 

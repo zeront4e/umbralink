@@ -20,6 +20,7 @@ func (a *App) initHTTPAPI(dir string) {
 	reg := httpapi.NewRegistry()
 
 	httpapi.RegisterStatusAction(reg, a.httpAPIStatus)
+	a.registerSendServiceNotificationAction(reg)
 
 	mgr, err := httpapi.OpenManager(httpapi.ManagerOptions{
 		StorePath: filepath.Join(dir, "http-api.json"),

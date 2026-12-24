@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/zeront4e/umbralink/internal/client"
 	"github.com/zeront4e/umbralink/internal/config"
+	"github.com/zeront4e/umbralink/internal/notify"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
+	"github.com/zeront4e/umbralink/internal/servicenotify"
 )
 
 // runHeadlessClient is the console client: it connects, binds the local
@@ -98,6 +101,11 @@ func launchClient(f clientFlags) error {
 		trust = ts
 	}
 
+	notifyLogger := log.New(os.Stderr, "[umbralink-notify] ", log.LstdFlags)
+	notifyOpts, notifySettings := headlessNotificationSettings(notifyLogger)
+	notifyOpts.Logger = notifyLogger
+	notifyManager := servicenotify.New(notify.New(notifyOpts), notifyLogger, notifySettings)
+
 	var cl *client.Client
 
 	cl = client.New(client.Options{
@@ -125,6 +133,9 @@ func launchClient(f clientFlags) error {
 					state = "reachable"
 				}
 				fmt.Printf("[service-status] %s/%s %s\n", st.Peer, st.Service, state)
+			},
+			OnServiceNotification: func(n protocol.ServiceNotification) {
+				notifyManager.Handle(n)
 			},
 			OnClose: func(err error) {
 				fmt.Printf("\n[session closed] %v\n", err)
@@ -174,6 +185,56 @@ func launchClient(f clientFlags) error {
 	}
 
 	return nil
+}
+
+// headlessNotificationSettings loads the same settings.json preferences the
+// GUI uses (rate limit, per-service mutes, local custom sounds) so a headless
+// client sharing the data directory behaves consistently.
+func headlessNotificationSettings(logger *log.Logger) (notify.Options, servicenotify.Settings) {
+	settings := servicenotify.Settings{
+		MaxPerWindow: servicenotify.DefaultMaxPerWindow,
+		Window:       servicenotify.DefaultWindow,
+	}
+
+	dir, err := client.DataDir()
+
+	if err != nil {
+		return notify.Options{}, settings
+	}
+
+	store, err := client.NewSettingsStore(dir)
+
+	if err != nil {
+		return notify.Options{WorkDir: filepath.Join(dir, "notifications")}, settings
+	}
+
+	prefs, err := store.Load()
+
+	if err != nil {
+		logger.Printf("could not load settings for notifications (using defaults): %v", err)
+		return notify.Options{WorkDir: filepath.Join(dir, "notifications")}, settings
+	}
+
+	maxCount, window := prefs.NotificationRateLimit()
+	settings.MaxPerWindow = maxCount
+	settings.Window = window
+	settings.Muted = prefs.NotificationMutedServices
+
+	if prefs.NotificationDefaultSound != "" {
+		settings.DefaultSoundPath = filepath.Join(dir, "notification-sounds", prefs.NotificationDefaultSound)
+	}
+
+	if len(prefs.NotificationServiceSounds) > 0 {
+		settings.ServiceSoundPaths = make(map[string]string, len(prefs.NotificationServiceSounds))
+
+		for key, name := range prefs.NotificationServiceSounds {
+			if name != "" {
+				settings.ServiceSoundPaths[key] = filepath.Join(dir, "notification-sounds", name)
+			}
+		}
+	}
+
+	return notify.Options{WorkDir: filepath.Join(dir, "notifications")}, settings
 }
 
 // printTopology renders the topology for the console.

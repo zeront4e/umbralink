@@ -94,6 +94,11 @@ type Callbacks struct {
 	OnTopology func(protocol.Topology)
 	// OnServiceStatus is called when a peer reports service reachability.
 	OnServiceStatus func(protocol.ServiceStatus)
+	// OnServiceNotification is called for a service notification pushed by the
+	// server for a service this client is allowed to reach. It is invoked on
+	// its own goroutine so it may show the notification without blocking the
+	// control stream.
+	OnServiceNotification func(protocol.ServiceNotification)
 	// OnStatus is called on connection-state and latency changes.
 	OnStatus func(Status)
 	// OnClose is called exactly once when the session ends (nil for a clean
@@ -180,6 +185,12 @@ type Client struct {
 	topoMu   sync.RWMutex
 	topology protocol.Topology
 
+	// Service notification request/result correlation and the server's
+	// advertised support (Hello/HelloAck capability).
+	notifyMu             sync.Mutex
+	pendingNotifications map[string]chan protocol.ServiceNotificationResult
+	serverNotifications  atomic.Bool
+
 	// serverName is the server's own peer name, learned from the
 	// TLS-authenticated AuthResult (see protocol.AuthResult.ServerName). It is
 	// the only peer a client may talk to in plaintext; every other peer is
@@ -259,11 +270,12 @@ func New(opts Options) *Client {
 			TLSClientConfig:      tlsCfg,
 			QUICConfig:           quicCfg,
 		},
-		closedCh:     make(chan struct{}),
-		pendingPings: make(map[string]time.Time),
-		idleWake:     make(chan struct{}, 1),
-		probeSent:    make(map[string]probeRecord),
-		probeKick:    make(chan struct{}, 1),
+		closedCh:             make(chan struct{}),
+		pendingPings:         make(map[string]time.Time),
+		pendingNotifications: make(map[string]chan protocol.ServiceNotificationResult),
+		idleWake:             make(chan struct{}, 1),
+		probeSent:            make(map[string]probeRecord),
+		probeKick:            make(chan struct{}, 1),
 	}
 
 	if opts.IdleTimeout > 0 {
@@ -399,10 +411,13 @@ func (c *Client) Connect(ctx context.Context) error {
 	// Hello
 	nonce := makeNonce()
 
+	c.serverNotifications.Store(false)
+
 	hello, _ := protocol.EncodeJSON(&protocol.Hello{
-		AppName: version.Name,
-		Version: version.Version,
-		Nonce:   nonce,
+		AppName:      version.Name,
+		Version:      version.Version,
+		Nonce:        nonce,
+		Capabilities: []string{protocol.CapabilityServiceNotification},
 	})
 
 	if err := protocol.Encode(str, protocol.TypeHello, hello); err != nil {
@@ -426,6 +441,13 @@ func (c *Client) Connect(ctx context.Context) error {
 
 	if err := protocol.DecodeJSON(env.Data, &ack); err != nil {
 		return fmt.Errorf("decode hello-ack: %w", err)
+	}
+
+	for _, capability := range ack.Capabilities {
+		if capability == protocol.CapabilityServiceNotification {
+			c.serverNotifications.Store(true)
+			break
+		}
 	}
 
 	// Auth: sign name + key-creation time + server nonce.
@@ -883,6 +905,33 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 				if cb := c.opts.Callbacks.OnServiceStatus; cb != nil {
 					cb(st)
 				}
+			}
+		case protocol.TypeServiceNotifyResult:
+			var res protocol.ServiceNotificationResult
+			if err := protocol.DecodeJSON(env.Data, &res); err == nil {
+				c.notifyMu.Lock()
+
+				ch := c.pendingNotifications[res.RequestID]
+
+				if ch != nil {
+					delete(c.pendingNotifications, res.RequestID)
+
+					select {
+					case ch <- res:
+					default:
+					}
+				}
+
+				c.notifyMu.Unlock()
+			}
+		case protocol.TypeServiceNotification:
+			var note protocol.ServiceNotification
+			if err := protocol.DecodeJSON(env.Data, &note); err == nil {
+				if cb := c.opts.Callbacks.OnServiceNotification; cb != nil {
+					go cb(note)
+				}
+			} else {
+				c.log.Printf("decode service notification: %v", err)
 			}
 		case protocol.TypePong:
 			c.handlePong(env.Data)

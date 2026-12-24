@@ -91,7 +91,7 @@ without leaving the terminal:
   `key-expiry`, `auth-timeout`, `max-sessions`, `max-sessions-per-ip`,
   `service-probe-interval`, `join-path`, `join-request-expiry`), *TLS* (self-signed / cert+key / Let's Encrypt ACME),
   *Clients* (add/edit/remove, the local IP can be auto-assigned), and
-  *Services* (owner, ports, access, listen address, icon, HTTP service).
+  *Services* (owner, ports, access, listen address, icon, HTTP service, optional notification sound).
   **Validation runs
   live as you type** (the page checks the document against the server without
   saving and clears the error once it is fixed), **Save** then applies it
@@ -183,6 +183,7 @@ services:
     owner: server               # "server" or a client name
     description: "Server-hosted web app"
     # icon: <BASE64 PNG>        # optional icon shown in the GUI
+    # sound: <BASE64 AUDIO>     # optional WAV/OGG/MP3 sound for service notifications
     # http: true                # optional: marks an HTTP service, adding a
                                 # browser button/link that opens it at
                                 # http://<owner loopback ip>:<first tcp port>/
