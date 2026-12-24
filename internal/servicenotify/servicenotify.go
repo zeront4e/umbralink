@@ -203,10 +203,11 @@ func (m *Manager) Handle(n protocol.ServiceNotification) {
 	}
 
 	if err := m.shower.Show(notify.Request{
-		Title:   n.Service,
-		Message: n.Message,
-		IconPNG: iconPNG,
-		Sound:   sound,
+		Title:    n.Service,
+		Message:  n.Message,
+		IconPNG:  iconPNG,
+		Sound:    sound,
+		ClickURL: n.NotificationURL,
 	}); err != nil {
 		m.logger.Printf("service notification from %s: %v", key, err)
 	}

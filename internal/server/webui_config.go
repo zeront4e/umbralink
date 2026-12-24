@@ -62,16 +62,17 @@ type clientJSON struct {
 }
 
 type serviceJSON struct {
-	Name          string     `json:"name"`
-	Description   string     `json:"description"`
-	Icon          string     `json:"icon"`
-	Sound         string     `json:"sound"`
-	HTTP          bool       `json:"http"`
-	Owner         string     `json:"owner"`
-	Ports         []portJSON `json:"ports"`
-	AccessAll     bool       `json:"access-all"`
-	AccessClients []string   `json:"access-clients"`
-	ListenAddress string     `json:"listen-address"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	Icon            string     `json:"icon"`
+	Sound           string     `json:"sound"`
+	NotificationURL string     `json:"notification-url"`
+	HTTP            bool       `json:"http"`
+	Owner           string     `json:"owner"`
+	Ports           []portJSON `json:"ports"`
+	AccessAll       bool       `json:"access-all"`
+	AccessClients   []string   `json:"access-clients"`
+	ListenAddress   string     `json:"listen-address"`
 }
 
 type portJSON struct {
@@ -414,16 +415,17 @@ func toConfigJSON(f *config.File) configJSON {
 
 	for _, s := range f.Services {
 		svc := serviceJSON{
-			Name:          s.Name,
-			Description:   s.Description,
-			Icon:          s.Icon,
-			Sound:         s.Sound,
-			HTTP:          s.HTTP,
-			Owner:         s.Owner,
-			Ports:         []portJSON{},
-			AccessAll:     s.Access.All,
-			AccessClients: nonNil(s.Access.Clients),
-			ListenAddress: s.ListenAddress,
+			Name:            s.Name,
+			Description:     s.Description,
+			Icon:            s.Icon,
+			Sound:           s.Sound,
+			NotificationURL: s.NotificationURL,
+			HTTP:            s.HTTP,
+			Owner:           s.Owner,
+			Ports:           []portJSON{},
+			AccessAll:       s.Access.All,
+			AccessClients:   nonNil(s.Access.Clients),
+			ListenAddress:   s.ListenAddress,
 		}
 		for _, p := range s.Ports {
 			svc.Ports = append(svc.Ports, portJSON{Port: p.Port, Protocol: p.Protocol})
@@ -496,12 +498,14 @@ func fromConfigJSON(j configJSON) (*config.File, error) {
 
 	for _, sv := range j.Services {
 		sc := config.ServiceConfig{
-			Name:          strings.TrimSpace(sv.Name),
-			Description:   sv.Description,
-			Icon:          strings.TrimSpace(sv.Icon),
-			HTTP:          sv.HTTP,
-			Owner:         strings.TrimSpace(sv.Owner),
-			ListenAddress: strings.TrimSpace(sv.ListenAddress),
+			Name:            strings.TrimSpace(sv.Name),
+			Description:     sv.Description,
+			Icon:            strings.TrimSpace(sv.Icon),
+			Sound:           strings.TrimSpace(sv.Sound),
+			NotificationURL: strings.TrimSpace(sv.NotificationURL),
+			HTTP:            sv.HTTP,
+			Owner:           strings.TrimSpace(sv.Owner),
+			ListenAddress:   strings.TrimSpace(sv.ListenAddress),
 		}
 
 		if sv.AccessAll {

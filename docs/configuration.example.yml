@@ -175,6 +175,11 @@ services:
     # Vorbis or MP3; up to 15 seconds, 2 MiB decoded). Shown as the service
     # notification sound unless a receiving client overrides it locally.
     # sound: "<base64 audio>"
+    # Optional URL opened when a notification for this service is clicked.
+    # Accepts http/https URLs and custom app schemes (e.g. myapp://xyz).
+    # Dangerous schemes (javascript, data, file, vbscript, intent) are
+    # rejected. Senders using the HTTP API cannot set or override this URL.
+    # notification-url: "https://example.com/status"
     # Marks this as an HTTP (web) service. The client GUI and the server web
     # UI then offer a browser button / link that opens it at
     # http://<owner's loopback ip>:<first tcp port>/. Default: false.

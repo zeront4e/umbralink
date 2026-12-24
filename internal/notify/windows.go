@@ -46,7 +46,7 @@ func (n *Notifier) showPlatform(p *prepared) error {
 		}
 	}
 
-	xmlData := buildToastXML(p.title, p.message, p.iconPath, silent)
+	xmlData := buildToastXML(p.title, p.message, p.iconPath, silent, p.clickURL)
 
 	if err := os.MkdirAll(n.workDir, 0o700); err != nil {
 		return fmt.Errorf("notify: create work directory: %w", err)
@@ -134,7 +134,7 @@ $xml.LoadXml($xmlText)
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:UMBRALINK_TOAST_APPID).Show($toast)`
 
-func buildToastXML(title, message, iconPath string, silent bool) string {
+func buildToastXML(title, message, iconPath string, silent bool, clickURL string) string {
 	var b strings.Builder
 
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><toast><visual><binding template="ToastGeneric">`)
@@ -152,6 +152,18 @@ func buildToastXML(title, message, iconPath string, silent bool) string {
 	}
 
 	b.WriteString(`</binding></visual>`)
+
+	if clickURL != "" {
+		// Protocol activation opens the URL with the OS default handler when
+		// the toast body is clicked.
+		b.WriteString(`<actions><action content="" activationType="protocol" arguments="`)
+		// Escape as an XML attribute (quotes, ampersands, <, >).
+		var buf bytes.Buffer
+
+		_ = xml.EscapeText(&buf, []byte(clickURL))
+		b.WriteString(strings.ReplaceAll(buf.String(), `"`, "&#34;"))
+		b.WriteString(`"/></actions>`)
+	}
 
 	if silent {
 		b.WriteString(`<audio silent="true"/>`)

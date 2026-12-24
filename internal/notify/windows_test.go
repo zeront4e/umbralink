@@ -8,7 +8,7 @@ import (
 )
 
 func TestBuildToastXML(t *testing.T) {
-	xml := buildToastXML(`A & <B> "C"`, `line1 & <2>`, `C:\Users\a b\icon.png`, true)
+	xml := buildToastXML(`A & <B> "C"`, `line1 & <2>`, `C:\Users\a b\icon.png`, true, "https://example.com/?a=1&b=2")
 
 	if !strings.Contains(xml, `template="ToastGeneric"`) {
 		t.Fatalf("missing ToastGeneric template: %s", xml)
@@ -30,9 +30,13 @@ func TestBuildToastXML(t *testing.T) {
 		t.Fatalf("missing silent audio: %s", xml)
 	}
 
-	plain := buildToastXML("t", "m", "", false)
+	if !strings.Contains(xml, `activationType="protocol" arguments="https://example.com/?a=1&amp;b=2"`) {
+		t.Fatalf("missing protocol activation: %s", xml)
+	}
 
-	if strings.Contains(plain, "<audio") || strings.Contains(plain, "<image") {
-		t.Fatalf("unexpected audio/image in plain toast: %s", plain)
+	plain := buildToastXML("t", "m", "", false, "")
+
+	if strings.Contains(plain, "<audio") || strings.Contains(plain, "<image") || strings.Contains(plain, "<action") {
+		t.Fatalf("unexpected audio/image/action in plain toast: %s", plain)
 	}
 }

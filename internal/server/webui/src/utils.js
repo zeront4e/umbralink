@@ -58,6 +58,7 @@ export function newService(owner) {
     description: '',
     icon: '',
     sound: '',
+    'notification-url': '',
     http: false,
     owner: owner || 'server',
     ports: [{ port: 0, protocol: 'tcp' }],
@@ -138,6 +139,26 @@ export function validateService(service, cfg, options) {
   if (String(service.description || '').length > 256) {
     errors.description = 'Keep the description to 256 characters or fewer.';
   }
+  var notifUrl = String(service['notification-url'] || '').trim();
+  if (notifUrl) {
+    var blocked = ['javascript', 'data', 'file', 'vbscript', 'intent'];
+    var schemeMatch = notifUrl.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+    var badChars = /[\u0000-\u0020\u007f]/.test(notifUrl);
+    if (notifUrl.length > 2048) {
+      errors['notification-url'] = 'Keep the notification URL to 2048 characters or fewer.';
+    } else if (badChars) {
+      errors['notification-url'] = 'The notification URL must not contain whitespace or control characters.';
+    } else if (!schemeMatch) {
+      errors['notification-url'] = 'Enter an absolute URL with a scheme (e.g. https://... or myapp://...).';
+    } else if (blocked.indexOf(schemeMatch[1].toLowerCase()) >= 0) {
+      errors['notification-url'] = 'The ' + schemeMatch[1].toLowerCase() + ': scheme is not allowed.';
+    } else {
+      var lowerScheme = schemeMatch[1].toLowerCase();
+      if ((lowerScheme === 'http' || lowerScheme === 'https') && !/^https?:\/\/[^/?#]+/i.test(notifUrl)) {
+        errors['notification-url'] = 'Enter a full http/https URL including the host.';
+      }
+    }
+  }
 
   var ports = service.ports || [];
   if (!ports.length) {
@@ -197,6 +218,7 @@ export function serviceSearchFields(service) {
     ports,
     access,
     service['listen-address'] || '',
+    service['notification-url'] || '',
     service.http ? 'http web' : '',
   ].map(function (s) { return String(s); });
 }

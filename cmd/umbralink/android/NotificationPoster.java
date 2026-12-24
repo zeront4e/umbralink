@@ -143,9 +143,27 @@ final class NotificationPoster {
                 builder.setLargeIcon(largeBitmap);
             }
 
-            Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+            String clickUrl = nonNull(intent.getStringExtra("url")).trim();
+            Intent launch = null;
+
+            if (isSafeClickUrl(clickUrl)) {
+                try {
+                    launch = new Intent(Intent.ACTION_VIEW, Uri.parse(clickUrl));
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                } catch (Throwable t) {
+                    Log.w(TAG, "could not build notification click intent", t);
+                    launch = null;
+                }
+            }
+
+            if (launch == null) {
+                launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                }
+            }
+
             if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
                 if (Build.VERSION.SDK_INT >= 23) {
                     piFlags |= PendingIntent.FLAG_IMMUTABLE;
@@ -171,6 +189,38 @@ final class NotificationPoster {
 
     private static String nonNull(String s) {
         return s == null ? "" : s;
+    }
+
+    private static boolean isSafeClickUrl(String raw) {
+        if (raw.isEmpty() || raw.length() > 2048) {
+            return false;
+        }
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c <= 0x20 || c == 0x7f) {
+                return false;
+            }
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(raw);
+        } catch (Throwable t) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || scheme.isEmpty()) {
+            return false;
+        }
+        scheme = scheme.toLowerCase();
+        if (scheme.equals("javascript") || scheme.equals("data") || scheme.equals("file")
+                || scheme.equals("vbscript") || scheme.equals("intent")) {
+            return false;
+        }
+        if ((scheme.equals("http") || scheme.equals("https"))
+                && (uri.getHost() == null || uri.getHost().isEmpty())) {
+            return false;
+        }
+        return true;
     }
 
     private static String safeName(String name, Pattern pattern) {

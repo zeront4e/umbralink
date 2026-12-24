@@ -105,13 +105,16 @@ func TestServiceNotificationLiveAccessRestrictionAndPayload(t *testing.T) {
 
 	soundB64 := base64.StdEncoding.EncodeToString(sound)
 
+	const clickURL = "https://example.com/backup"
+
 	cfg.Services = []config.ServiceConfig{{
-		Name:   "service-a",
-		Owner:  "alice",
-		Icon:   iconB64,
-		Sound:  soundB64,
-		Access: config.Access{Clients: []string{"bob", "carol"}},
-		Ports:  []config.ServicePortConfig{{Port: 8080, Protocol: "tcp"}},
+		Name:            "service-a",
+		Owner:           "alice",
+		Icon:            iconB64,
+		Sound:           soundB64,
+		NotificationURL: clickURL,
+		Access:          config.Access{Clients: []string{"bob", "carol"}},
+		Ports:           []config.ServicePortConfig{{Port: 8080, Protocol: "tcp"}},
 	}}
 
 	if err := cfg.Validate(); err != nil {
@@ -185,7 +188,7 @@ func TestServiceNotificationLiveAccessRestrictionAndPayload(t *testing.T) {
 		select {
 		case n := <-received[name]:
 			if n.Owner != "alice" || n.Service != "service-a" || n.Message != "backup done" ||
-				n.Icon != iconB64 || n.Sound != soundB64 {
+				n.Icon != iconB64 || n.Sound != soundB64 || n.NotificationURL != clickURL {
 				t.Fatalf("%s got unexpected payload: %+v", name, n)
 			}
 		case <-time.After(3 * time.Second):

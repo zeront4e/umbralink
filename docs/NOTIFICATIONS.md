@@ -17,10 +17,11 @@ n := notify.New(notify.Options{
 })
 
 err := n.Show(notify.Request{
-    Title:   "service-a",
-    Message: "The backup finished.",
-    IconPNG: pngBytes, // optional; nil = umbralink default icon
-    Sound:   soundBytes, // optional; nil = platform default sound
+    Title:    "service-a",
+    Message:  "The backup finished.",
+    IconPNG:  pngBytes,    // optional; nil = umbralink default icon
+    Sound:    soundBytes,  // optional; nil = platform default sound
+    ClickURL: "https://example.com/status", // optional; opened on activation
 })
 ```
 
@@ -35,6 +36,12 @@ Request semantics:
 - `Sound` must be WAV (PCM or 32-bit float), OGG Vorbis or MP3, at most 2 MiB
   and at most 15 seconds decoded. Nil/empty asks for the platform default
   notification sound. Sound files are content-addressed too.
+- `ClickURL` is optional. A non-empty value must be an absolute URL with a
+  scheme (at most 2048 bytes, no whitespace/control characters). `http` and
+  `https` require a host; custom app schemes such as `myapp://xyz` are
+  accepted. `javascript:`, `data:`, `file:`, `vbscript:` and `intent:` are
+  rejected. An invalid URL is logged as a warning and the notification is
+  shown without a click action.
 - `Show` returns `ErrInvalid` for bad input, `ErrUnsupported` when the host has
   no usable notification environment, `ErrPermissionDenied` / `ErrDisabled`
   when the OS refuses to show notifications, and a descriptive error for
@@ -48,6 +55,7 @@ Request semantics:
 | Title + message | Yes (`org.freedesktop.Notifications` D-Bus) | Yes (toast XML, `ToastGeneric`) | Yes (`BigTextStyle`) |
 | Custom icon | Yes, absolute file path (`app_icon` + `image-path` hint) | Yes, `file:///` `appLogoOverride` | **Full color as large icon; status-bar small icon is a monochrome alpha silhouette** |
 | Custom sound | Yes, played in-process (WAV/OGG/MP3) | Yes, played in-process (WAV/OGG/MP3) with a silent toast | Yes, per-sound notification channel with a stable `content://` URI |
+| Click URL | Yes, `open` action + `ActionInvoked` signal, opened with `xdg-open` | Yes, protocol-activation `<action>` in the toast XML | Yes, `ACTION_VIEW` content intent (falls back to opening umbralink) |
 | Headless client | Works when a user session/D-Bus and audio output are reachable; otherwise warns and returns `ErrUnsupported` | Works (PowerShell + Start Menu shortcut + audio) | Not shipped as headless; GUI APK only |
 
 ### Linux
@@ -59,6 +67,10 @@ Request semantics:
 - The icon is passed as both the `app_icon` argument and the `image-path`
   hint. How prominently it is displayed (header icon versus body image) varies
   by desktop environment.
+- A configured `ClickURL` is passed as an `open` action (`Open` label). A
+  single session-bus signal listener resolves the daemon's `ActionInvoked`
+  signal back to the notification's URL and opens it with `xdg-open`;
+  `NotificationClosed` drops the stored URL.
 - **Sound is played by umbralink itself** via pure-Go `oto` (PulseAudio/PipeWire
   with ALSA fallback) and the notification is sent with `suppress-sound=true`.
   The optional `sound-file` D-Bus hint is not reliably implemented across
@@ -90,6 +102,9 @@ Request semantics:
 - Focus Assist / Do Not Disturb and per-app notification settings can suppress
   the toast; Windows may also suppress or defer notifications in full-screen
   apps. The in-process sound is not tied to Focus Assist.
+- A configured `ClickURL` adds a protocol-activation `<action>` to the toast
+  XML; clicking the toast opens the URL with the OS default handler. Without a
+  URL no action is emitted and the toast keeps its default behaviour.
 - Windows 10/11 (`ToastGeneric`) is assumed.
 
 ### Android
@@ -122,6 +137,11 @@ Request semantics:
   `files/umbralink-notify/sounds` directory. Only hash-named WAV/OGG/MP3 files
   in that directory can be served; sound files are not pruned on Android so
   channel URIs stay valid across installs/updates.
+- A configured `ClickURL` is threaded through `keepalive.Notify` as the `url`
+  intent extra. `NotificationPoster` validates the scheme again and sets an
+  `ACTION_VIEW` content intent, so tapping opens the URL with the default
+  browser or a registered app for a custom scheme. With no URL (or a rejected
+  one) the content intent still launches umbralink as before.
 - Android 13+ requires the `POST_NOTIFICATIONS` runtime permission (already
   declared in the manifest); the existing notification-permission trampoline
   requests it for the foreground service, and a denied permission makes
@@ -152,10 +172,11 @@ Transport flow:
    that advertised the `service-notification` capability in its Hello. Older
    clients without the capability are skipped instead of receiving an unknown
    message type and disconnecting. The payload carries the service name
-   (notification title), message, service icon (base64 PNG) and the service
+   (notification title), message, service icon (base64 PNG), the service
    sound configured in the server UI (`ServiceConfig.Sound`, base64
-   WAV/OGG/MP3). The server does not include sound bytes in the topology
-   broadcast.
+   WAV/OGG/MP3) and the optional service click URL
+   (`ServiceConfig.NotificationURL`, `notification-url` in YAML). The server
+   does not include sound bytes in the topology broadcast.
 4. The receiving client's `internal/servicenotify.Manager` applies local
    preferences and then calls `internal/notify.Notifier.Show`:
    - per-service mute (Services tab -> Notifications), silently dropped;
@@ -165,6 +186,17 @@ Transport flow:
      sound > server-configured service sound > OS default;
    - invalid icons/sounds are logged and ignored (falling back to the default
      icon/sound).
+
+**Notification click URL.** The server administrator can give a service a
+`notification-url` (in `configuration.yml` or in the server web UI's service
+dialog). When a notification for that service is clicked, the receiving client
+opens the URL — an `https://` web page or a custom app scheme such as
+`myapp://xyz`. The URL is server-admin-only: `send-service-notification` does
+not accept or override it, so an API token holder cannot redirect recipients.
+The same scheme policy (http/https and custom schemes; `javascript`, `data`,
+`file`, `vbscript`, `intent` rejected) is enforced in config validation and
+again on receiving clients. Without a configured URL notifications keep their
+previous click behaviour.
 
 The server web UI's service dialog uploads/clears the service notification
 sound alongside the icon; `ServiceConfig.Sound` is validated with the same

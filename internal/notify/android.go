@@ -58,6 +58,7 @@ func (n *Notifier) showPlatform(p *prepared) error {
 		SmallIconFile: filepath.Base(p.smallIconPath),
 		SoundFile:     soundName,
 		MarkerFile:    markerName,
+		ClickURL:      p.clickURL,
 		ID:            id,
 	})
 

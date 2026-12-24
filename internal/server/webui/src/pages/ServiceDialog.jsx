@@ -62,7 +62,7 @@ export function ServiceDialog(props) {
     });
     setErrors(function (prev) {
       var next = Object.assign({}, prev);
-      ['name', 'owner', 'description', 'ports', 'access', 'icon', 'sound'].forEach(function (k) { delete next[k]; });
+      ['name', 'owner', 'description', 'ports', 'access', 'icon', 'sound', 'notification-url'].forEach(function (k) { delete next[k]; });
       return next;
     });
   }
@@ -168,6 +168,7 @@ export function ServiceDialog(props) {
     cleaned.name = String(cleaned.name).trim();
     cleaned.owner = String(cleaned.owner).trim();
     cleaned['listen-address'] = String(cleaned['listen-address'] || '').trim();
+    cleaned['notification-url'] = String(cleaned['notification-url'] || '').trim();
     cleaned.description = String(cleaned.description || '');
     cleaned.ports = cleaned.ports.map(function (p) {
       return { port: Number(p.port), protocol: String(p.protocol || 'tcp').toLowerCase() };
@@ -350,6 +351,12 @@ export function ServiceDialog(props) {
           {soundBusy && <div className="hint">Reading audio…</div>}
           {errors.sound && <div className="field-error" role="alert">{errors.sound}</div>}
         </fieldset>
+
+        <Field label="Notification click URL" htmlFor="svc-notification-url" error={errors['notification-url']} hint="Optional. Opened when a service notification is clicked, e.g. https://example.com/page or myapp://xyz. http, https and custom app schemes are allowed; javascript/data/file/intent are blocked.">
+          <input id="svc-notification-url" value={draft['notification-url'] || ''} placeholder="https://example.com/ or myapp://xyz"
+            className={errors['notification-url'] ? 'input-error' : ''}
+            onInput={function (e) { patch(function (d) { d['notification-url'] = e.target.value; }); }} />
+        </Field>
 
         <fieldset className={'plain-fieldset' + (errors.icon ? ' has-error' : '')}>
           <legend>Icon (PNG)</legend>

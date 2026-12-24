@@ -89,6 +89,22 @@ func TestHandleMuteRateLimitAndSoundPrecedence(t *testing.T) {
 	}
 }
 
+func TestHandlePassesNotificationURL(t *testing.T) {
+	shower := &fakeShower{}
+	m := New(shower, discardLogger(), Settings{MaxPerWindow: 10, Window: time.Minute})
+
+	m.Handle(protocol.ServiceNotification{
+		Owner:           "a",
+		Service:         "web",
+		Message:         "click me",
+		NotificationURL: "myapp://xyz",
+	})
+
+	if len(shower.reqs) != 1 || shower.reqs[0].ClickURL != "myapp://xyz" {
+		t.Fatalf("click URL not passed through: %+v", shower.reqs)
+	}
+}
+
 func TestUpdatePrefersServiceSoundOverOSDefault(t *testing.T) {
 	sound, err := os.ReadFile(filepath.Join("..", "notify", "testdata", "tone.ogg"))
 

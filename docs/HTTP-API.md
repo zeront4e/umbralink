@@ -307,8 +307,10 @@ Client-side only. Requires a valid Bearer token from this client's API.
 a `ServiceNotification` control message only to the selected connected clients
 that also advertised the service-notification capability (older clients are
 skipped rather than disconnected). The notification title is the service name,
-the icon is the service icon, and the sound is the service sound configured in
-the server UI for that service (WAV/OGG/MP3, optional).
+the icon is the service icon, the sound is the service sound configured in
+the server UI for that service (WAV/OGG/MP3, optional), and the click target
+is the optional server-configured `notification-url` for that service (the
+sender cannot set or override it).
 
 Receiving clients apply their own settings before displaying anything: a
 per-service mute toggle (Services tab → Notifications), a local per-service

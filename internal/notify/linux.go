@@ -6,10 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/godbus/dbus/v5"
 )
+
+// openURLLinux opens a URL with the desktop's default handler. It is a
+// variable so tests can observe activation without launching a real browser.
+var openURLLinux = func(raw string) error {
+	return exec.Command("xdg-open", raw).Start()
+}
 
 func resolveWorkDir(opt string) string {
 	if opt != "" {
@@ -44,10 +51,18 @@ func (n *Notifier) showPlatform(p *prepared) error {
 		}
 	}
 
+	var actions []string
+
+	if p.clickURL != "" {
+		// Subscribe before Notify so a click cannot race the signal loop.
+		n.ensureActionLoop(conn)
+		actions = []string{"open", "Open"}
+	}
+
 	obj := conn.Object("org.freedesktop.Notifications", dbus.ObjectPath("/org/freedesktop/Notifications"))
 
 	call := obj.Call("org.freedesktop.Notifications.Notify", 0,
-		"umbralink", uint32(0), p.iconPath, p.title, p.message, []string{}, hints, int32(-1))
+		"umbralink", uint32(0), p.iconPath, p.title, p.message, actions, hints, int32(-1))
 
 	if call.Err != nil {
 		if isMissingNotificationService(call.Err) {
@@ -59,7 +74,95 @@ func (n *Notifier) showPlatform(p *prepared) error {
 		return fmt.Errorf("notify: D-Bus Notify: %w", call.Err)
 	}
 
+	if p.clickURL != "" {
+		var id uint32
+		if err := call.Store(&id); err == nil && id != 0 {
+			n.clickMu.Lock()
+			if n.clickURLs == nil {
+				n.clickURLs = make(map[uint32]string)
+			}
+			n.clickURLs[id] = p.clickURL
+			n.clickMu.Unlock()
+		}
+	}
+
 	return nil
+}
+
+// ensureActionLoop starts the single D-Bus signal listener that maps an
+// ActionInvoked signal back to the notification's click URL.
+func (n *Notifier) ensureActionLoop(conn *dbus.Conn) {
+	n.linkOnce.Do(func() {
+		if err := conn.AddMatchSignal(
+			dbus.WithMatchInterface("org.freedesktop.Notifications"),
+			dbus.WithMatchMember("ActionInvoked"),
+		); err != nil {
+			n.warnf("notification click actions unavailable (AddMatchSignal failed): %v", err)
+			return
+		}
+
+		if err := conn.AddMatchSignal(
+			dbus.WithMatchInterface("org.freedesktop.Notifications"),
+			dbus.WithMatchMember("NotificationClosed"),
+		); err != nil {
+			n.warnf("notification close signals unavailable: %v", err)
+		}
+
+		ch := make(chan *dbus.Signal, 32)
+		conn.Signal(ch)
+
+		go n.actionLoop(ch)
+	})
+}
+
+func (n *Notifier) actionLoop(ch <-chan *dbus.Signal) {
+	for sig := range ch {
+		if sig == nil {
+			continue
+		}
+
+		switch sig.Name {
+		case "org.freedesktop.Notifications.ActionInvoked":
+			if len(sig.Body) < 2 {
+				continue
+			}
+
+			id, ok := sig.Body[0].(uint32)
+			if !ok {
+				continue
+			}
+
+			key, _ := sig.Body[1].(string)
+			if key != "open" {
+				continue
+			}
+
+			n.clickMu.Lock()
+			target := n.clickURLs[id]
+			delete(n.clickURLs, id)
+			n.clickMu.Unlock()
+
+			if target == "" {
+				continue
+			}
+
+			go func(u string) {
+				if err := openURLLinux(u); err != nil {
+					n.warnf("notification click: could not open %q: %v", u, err)
+				}
+			}(target)
+		case "org.freedesktop.Notifications.NotificationClosed":
+			if len(sig.Body) < 1 {
+				continue
+			}
+
+			if id, ok := sig.Body[0].(uint32); ok {
+				n.clickMu.Lock()
+				delete(n.clickURLs, id)
+				n.clickMu.Unlock()
+			}
+		}
+	}
 }
 
 func isMissingNotificationService(err error) bool {

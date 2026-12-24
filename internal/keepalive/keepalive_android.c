@@ -1798,7 +1798,8 @@ static int notify_put_extra(JNIEnv *env, jobject intent, jmethodID putExtraSS,
 
 static int notify_impl(JNIEnv *env, const char *title, const char *message,
 		const char *icon, const char *small_icon, const char *sound,
-		const char *marker, int notif_id, char *err, size_t errlen) {
+		const char *marker, const char *url, int notif_id, char *err,
+		size_t errlen) {
 	jobject ctx = app_context(env);
 
 	if (ctx == NULL) {
@@ -1870,6 +1871,7 @@ static int notify_impl(JNIEnv *env, const char *title, const char *message,
 		notify_put_extra(env, intent, putExtraSS, "small_icon", small_icon) ||
 		notify_put_extra(env, intent, putExtraSS, "sound", sound) ||
 		notify_put_extra(env, intent, putExtraSS, "marker", marker) ||
+		notify_put_extra(env, intent, putExtraSS, "url", url) ||
 		notify_put_extra(env, intent, putExtraSS, "id", idbuf);
 
 	if (put_failed) {
@@ -1918,7 +1920,7 @@ static int notify_impl(JNIEnv *env, const char *title, const char *message,
 
 int ka_notify(const char *title, const char *message, const char *icon,
 		const char *small_icon, const char *sound, const char *marker,
-		int notif_id, char *errbuf, size_t errbuf_len) {
+		const char *url, int notif_id, char *errbuf, size_t errbuf_len) {
 	char err[512];
 
 	err[0] = '\0';
@@ -1932,7 +1934,7 @@ int ka_notify(const char *title, const char *message, const char *icon,
 	}
 
 	int rc = notify_impl(env, title, message, icon, small_icon, sound, marker,
-		notif_id, err, sizeof err);
+		url, notif_id, err, sizeof err);
 
 	ka_done(vm, env, attached);
 

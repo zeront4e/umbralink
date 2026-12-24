@@ -664,6 +664,12 @@ func ValidateSound(b64 string) error {
 	return nil
 }
 
+// ValidateNotificationURL checks the optional notification click URL for a
+// service. An empty URL means the notification has no click action.
+func ValidateNotificationURL(raw string) error {
+	return notify.ValidateClickURL(strings.TrimSpace(raw))
+}
+
 // ServiceConfig is one configured service, exposed by the server or a client.
 type ServiceConfig struct {
 	// Name is the service name (unique per owner).
@@ -673,6 +679,9 @@ type ServiceConfig struct {
 	// Sound is an optional base64 WAV/OGG/MP3 notification sound for
 	// notifications broadcast for this service.
 	Sound string `yaml:"sound,omitempty"`
+	// NotificationURL is an optional URL (http/https or a custom app scheme)
+	// opened when a notification for this service is clicked.
+	NotificationURL string `yaml:"notification-url,omitempty"`
 	// HTTP marks the service as an HTTP (web) service: the GUI and the web
 	// UI show a browser button that opens it at
 	// http://<peer local IP>:<first tcp port>/.
@@ -1024,6 +1033,10 @@ func (f *File) validateServices() error {
 
 		if err := ValidateSound(s.Sound); err != nil {
 			return fmt.Errorf("service %q: %w", s.Name, err)
+		}
+
+		if err := ValidateNotificationURL(s.NotificationURL); err != nil {
+			return fmt.Errorf("service %q: invalid notification-url: %w", s.Name, err)
 		}
 
 		if len(s.Ports) == 0 {

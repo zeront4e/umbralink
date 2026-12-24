@@ -58,6 +58,9 @@ type Request struct {
 	// Sound is an optional WAV, OGG Vorbis or MP3 payload. Nil/empty asks
 	// the platform for its default notification sound.
 	Sound []byte
+	// ClickURL is an optional absolute URL (e.g. https://... or myapp://...)
+	// opened when the notification is activated by the user.
+	ClickURL string
 }
 
 // Options configures a Notifier.
@@ -82,6 +85,11 @@ type Notifier struct {
 
 	showMu sync.Mutex
 	nextID uint64
+
+	// linux activation state: notification id -> click URL.
+	linkOnce  sync.Once
+	clickMu   sync.Mutex
+	clickURLs map[uint32]string
 }
 
 // prepared is a validated request with stable cache file paths.
@@ -97,6 +105,8 @@ type prepared struct {
 	soundExt  string
 	soundPath string
 	soundPCM  []byte // stereo 44.1 kHz int16 LE for desktop playback
+
+	clickURL string
 }
 
 // New creates a Notifier. It never fails: problems with an overridden
@@ -216,6 +226,13 @@ func (n *Notifier) prepare(req Request) (*prepared, error) {
 
 	pruneDir(iconsDir, 64, ".png")
 
+	clickURL := strings.TrimSpace(req.ClickURL)
+
+	if err := ValidateClickURL(clickURL); err != nil {
+		n.warnf("ignoring invalid notification click URL: %v", err)
+		clickURL = ""
+	}
+
 	p := &prepared{
 		title:         title,
 		message:       req.Message,
@@ -223,6 +240,7 @@ func (n *Notifier) prepare(req Request) (*prepared, error) {
 		smallIconPNG:  smallIcon,
 		iconPath:      iconPath,
 		smallIconPath: smallIconPath,
+		clickURL:      clickURL,
 	}
 
 	if len(req.Sound) > 0 {

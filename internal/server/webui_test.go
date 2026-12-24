@@ -548,10 +548,11 @@ func TestWebUIStructuredConfig(t *testing.T) {
 	})
 
 	next.Services = append(next.Services, serviceJSON{
-		Name:      "web",
-		Owner:     "srv2",
-		Ports:     []portJSON{{Port: 80, Protocol: "tcp"}},
-		AccessAll: true,
+		Name:            "web",
+		Owner:           "srv2",
+		NotificationURL: "https://example.com/notify",
+		Ports:           []portJSON{{Port: 80, Protocol: "tcp"}},
+		AccessAll:       true,
 	})
 
 	code, body := webuiPostJSON(t, s, "/api/config/structured", map[string]any{
@@ -592,6 +593,10 @@ func TestWebUIStructuredConfig(t *testing.T) {
 
 	if len(snap.ServicesForOwner("srv2")) != 1 {
 		t.Fatalf("added service not present: %+v", snap.ServicesForOwner("srv2"))
+	}
+
+	if got := snap.ServicesForOwner("srv2")[0].NotificationURL; got != "https://example.com/notify" {
+		t.Fatalf("notification-url not preserved: %q", got)
 	}
 
 	onDisk, err := os.ReadFile(s.opts.ConfigPath)

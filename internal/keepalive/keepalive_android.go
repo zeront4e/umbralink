@@ -33,7 +33,7 @@ char *ka_app_data_dir(void);
 int ka_runtime_available(void);
 int ka_camera_capture(const char *out_path, int timeout_ms, char *errbuf, size_t errbuf_len);
 int ka_open_url(const char *url, char *errbuf, size_t errbuf_len);
-int ka_notify(const char *title, const char *message, const char *icon, const char *small_icon, const char *sound, const char *marker, int notif_id, char *errbuf, size_t errbuf_len);
+int ka_notify(const char *title, const char *message, const char *icon, const char *small_icon, const char *sound, const char *marker, const char *url, int notif_id, char *errbuf, size_t errbuf_len);
 */
 import "C"
 
@@ -208,7 +208,10 @@ type Notification struct {
 	SmallIconFile string
 	SoundFile     string
 	MarkerFile    string
-	ID            int
+	// ClickURL is an optional URL opened when the notification is tapped
+	// (http/https or a custom app scheme).
+	ClickURL string
+	ID       int
 }
 
 // Notify dispatches a notification to the Android Java receiver. It returns
@@ -231,10 +234,12 @@ func Notify(n Notification) error {
 	defer C.free(unsafe.Pointer(cSound))
 	cMarker := C.CString(n.MarkerFile)
 	defer C.free(unsafe.Pointer(cMarker))
+	cURL := C.CString(n.ClickURL)
+	defer C.free(unsafe.Pointer(cURL))
 
 	errbuf := make([]C.char, 512)
 
-	rc := C.ka_notify(cTitle, cMessage, cIcon, cSmall, cSound, cMarker,
+	rc := C.ka_notify(cTitle, cMessage, cIcon, cSmall, cSound, cMarker, cURL,
 		C.int(n.ID), &errbuf[0], C.size_t(len(errbuf)))
 
 	switch int(rc) {

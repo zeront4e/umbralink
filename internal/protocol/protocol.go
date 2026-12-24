@@ -290,6 +290,9 @@ type ServiceNotification struct {
 	// Sound is the service's base64 WAV/OGG/MP3 notification sound (optional;
 	// set by the server UI). Receiving clients may override it locally.
 	Sound string `json:"sound,omitempty"`
+	// NotificationURL is the server-configured click target for this service
+	// (http/https or a custom app scheme, optional).
+	NotificationURL string `json:"notificationUrl,omitempty"`
 }
 
 // ServiceStatus reports the reachability of one service of one peer.

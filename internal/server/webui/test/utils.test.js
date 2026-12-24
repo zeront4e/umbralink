@@ -81,6 +81,22 @@ describe('service validation and access state', () => {
     expect(errors.ports).toMatch(/between 1 and 65535/);
   });
 
+  it('validates the notification click URL scheme policy', () => {
+    expect(validateService(svc({ 'notification-url': 'https://example.com/x' }), baseCfg, {}))
+      .toEqual({});
+    expect(validateService(svc({ 'notification-url': 'myapp://xyz' }), baseCfg, {})).toEqual({});
+    expect(validateService(svc({ 'notification-url': 'javascript:alert(1)' }), baseCfg, {})['notification-url'])
+      .toMatch(/not allowed/);
+    expect(validateService(svc({ 'notification-url': 'file:///etc/passwd' }), baseCfg, {})['notification-url'])
+      .toMatch(/not allowed/);
+    expect(validateService(svc({ 'notification-url': 'no-scheme' }), baseCfg, {})['notification-url'])
+      .toMatch(/absolute URL/);
+    expect(validateService(svc({ 'notification-url': 'https://' }), baseCfg, {})['notification-url'])
+      .toMatch(/including the host/);
+    expect(validateService(svc({ 'notification-url': 'https://example.com/a b' }), baseCfg, {})['notification-url'])
+      .toMatch(/whitespace/);
+  });
+
   it('local validation catches restricted services without clients', () => {
     const cfg = Object.assign({}, baseCfg, { services: [svc({ name: 'x', 'access-all': false, 'access-clients': [] })] });
     expect(localValidationError(cfg)).toMatch(/select at least one client/);

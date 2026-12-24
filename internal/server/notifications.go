@@ -133,10 +133,12 @@ func (s *Server) handleServiceNotification(sess *session, req protocol.ServiceNo
 
 		if rejectionCode == "" {
 			sound := ""
+			notificationURL := ""
 
 			for _, sc := range cfg.ServicesForOwner(sess.name) {
 				if sc.Name == svc.Name {
 					sound = sc.Sound
+					notificationURL = sc.NotificationURL
 					break
 				}
 			}
@@ -162,11 +164,12 @@ func (s *Server) handleServiceNotification(sess *session, req protocol.ServiceNo
 			}
 
 			note = protocol.ServiceNotification{
-				Owner:   sess.name,
-				Service: svc.Name,
-				Message: req.Message,
-				Icon:    svc.Icon,
-				Sound:   sound,
+				Owner:           sess.name,
+				Service:         svc.Name,
+				Message:         req.Message,
+				Icon:            svc.Icon,
+				Sound:           sound,
+				NotificationURL: notificationURL,
 			}
 		}
 	}
