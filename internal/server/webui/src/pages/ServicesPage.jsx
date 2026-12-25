@@ -57,7 +57,7 @@ export function ServicesPage(props) {
     var ok = await dialogs.confirm({
       title: 'Delete service',
       message: 'Delete "' + name + '"' + (service.description ? ' (' + service.description + ')' : '') + '?\n\n' +
-        'It is removed from the draft; other unsaved edits are kept. Save the configuration to apply the removal.',
+        'It is removed from the draft. Other unsaved edits are kept. Save the configuration to apply the removal.',
       confirmLabel: 'Delete service',
       danger: true,
     });

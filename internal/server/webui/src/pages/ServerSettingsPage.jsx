@@ -79,10 +79,10 @@ export function ServerSettingsPage(props) {
             placeholder="30d" onChange={setField} />
         </div>
         <Field label="Join path token" htmlFor="s-join-path"
-          hint="8–24 chars of a-hjkmnp-tv-z2-9. Empty means join requests are accepted on the default path.">
+          hint="16–24 chars of a-hjkmnp-tv-z2-9. Empty disables join requests (registered clients still connect on the default path).">
           <div className="iprow">
             <input id="s-join-path" className="keyid" value={server['join-path'] || ''}
-              placeholder="(empty = default path /umbralink)"
+              placeholder="(empty = joins disabled)"
               onInput={function (e) { setField('join-path', e.target.value); }} />
             <button type="button" className="small" onClick={regenerate}>
               <Icon name="refresh" /> Generate

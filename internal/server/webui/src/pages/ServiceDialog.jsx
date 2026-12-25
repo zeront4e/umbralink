@@ -373,7 +373,7 @@ export function ServiceDialog(props) {
           {errors.sound && <div className="field-error" role="alert">{errors.sound}</div>}
         </fieldset>
 
-        <Field label="Notification click URL" htmlFor="svc-notification-url" error={errors['notification-url']} hint="Optional. Opened when a service notification is clicked, e.g. https://example.com/page or myapp://xyz. http, https and custom app schemes are allowed; javascript/data/file/intent are blocked.">
+        <Field label="Notification click URL" htmlFor="svc-notification-url" error={errors['notification-url']} hint="Optional. Opened when a service notification is clicked, e.g. https://example.com/page or myapp://xyz. http, https and custom app schemes are allowed. Javascript/data/file/intent are blocked.">
           <input id="svc-notification-url" value={draft['notification-url'] || ''} placeholder="https://example.com/ or myapp://xyz"
             className={errors['notification-url'] ? 'input-error' : ''}
             onInput={function (e) { patch(function (d) { d['notification-url'] = e.target.value; }); }} />
@@ -390,7 +390,7 @@ export function ServiceDialog(props) {
             <button type="button" className="small" disabled={!draft.icon || iconBusy}
               onClick={function () { patch(function (d) { d.icon = ''; }); }}>Clear</button>
           </div>
-          <div className="hint">PNG, JPEG, GIF or WebP up to 1.5 MiB; automatically scaled to 512×512.</div>
+          <div className="hint">PNG, JPEG, GIF or WebP up to 1.5 MiB. Automatically scaled to 512×512.</div>
           {iconBusy && <div className="hint">Scaling image…</div>}
           {errors.icon && <div className="field-error" role="alert">{errors.icon}</div>}
         </fieldset>

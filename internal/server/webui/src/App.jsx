@@ -252,11 +252,11 @@ function Application() {
       <footer>
         <div className="footer-inner">
           <strong>Protect this page:</strong> run <code>umbralink server webui-secret</code> to generate a
-          random password, or create a <code>server-webui-secret.txt</code> containing the hex
-          SHA&#8209;256 of the password next to the umbralink server binary (or in its working
-          directory). The page then requires HTTP basic auth (any username). The web UI refuses to
-          start without this file, and if it is deleted every request is refused
-          (503) until it is restored.
+          random password, or create a <code>server-webui-secret.txt</code> (regular file, mode
+          0600) containing the hex SHA&#8209;256 of a high&#8209;entropy password next to the
+          umbralink server binary (or in its working directory). The page then requires HTTP basic
+          auth (any username). The web UI refuses to start without this file, and if it is deleted
+          every request is refused (503) until it is restored.
         </div>
       </footer>
     </>

@@ -140,7 +140,7 @@ export function TlsPage(props) {
                   onInput={onPort} />
               </Field>
             </div>
-            <div className="hint">Issued at startup; the server refuses to start if issuance fails. Mutually exclusive with self-signed / cert+key.</div>
+            <div className="hint">Issued at startup. The server refuses to start if issuance fails. Mutually exclusive with self-signed / cert+key.</div>
           </>
         )}
 

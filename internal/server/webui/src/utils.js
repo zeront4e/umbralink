@@ -128,7 +128,7 @@ export function validateService(service, cfg, options) {
   var name = String(service.name || '').trim();
   if (!name) errors.name = 'Enter a service name.';
   else if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
-    errors.name = 'Use lowercase letters, digits and hyphens; start with a letter or digit (max 63 characters).';
+    errors.name = 'Use lowercase letters, digits and hyphens. Start with a letter or digit (max 63 characters).';
   } else if (options.otherServices && options.otherServices.some(function (other) {
     return String(other.name || '').trim() === name &&
       String(other.owner || '').trim() === String(service.owner || '').trim();
@@ -141,7 +141,7 @@ export function validateService(service, cfg, options) {
   }
   var notifUrl = String(service['notification-url'] || '').trim();
   if (notifUrl) {
-    var blocked = ['javascript', 'data', 'file', 'vbscript', 'intent'];
+    var blocked = ['javascript', 'data', 'file', 'vbscript', 'intent', 'ms-msdt', 'search-ms', 'shell', 'content', 'android-app'];
     var schemeMatch = notifUrl.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
     var badChars = /[\u0000-\u0020\u007f]/.test(notifUrl);
     if (notifUrl.length > 2048) {
@@ -295,6 +295,6 @@ export function isLoopbackAddress(address) {
 
 export function formatPorts(service) {
   var ports = service.ports || [];
-  if (!ports.length) return '—';
+  if (!ports.length) return '-';
   return ports.map(function (p) { return p.port + '/' + p.protocol; }).join(', ');
 }

@@ -240,7 +240,7 @@ export function HttpApiPage(props) {
   async function revoke(token) {
     var ok = await dialogs.confirm({
       title: 'Revoke access token',
-      message: 'Revoke "' + token.label + '" (ID ' + token.id + ')?\n\nRequests using this token will fail immediately. This cannot be undone; create a new token instead.',
+      message: 'Revoke "' + token.label + '" (ID ' + token.id + ')?\n\nRequests using this token will fail immediately. This cannot be undone. Create a new token instead.',
       confirmLabel: 'Revoke',
       danger: true,
     });
@@ -257,14 +257,16 @@ export function HttpApiPage(props) {
 
   var s = (data && data.status && data.status.settings) || {};
   var statusInfo = data ? describeStatus(data) : null;
-  var warning = data && s.enabled && !isLoopbackAddress(s.listenAddress);
+  var running = !!(data && data.status && data.status.running);
+  var warning = data && s.enabled && (running ? !data.status.loopbackOnly : !isLoopbackAddress(s.listenAddress));
+  var docsUrl = running && data.status.url ? data.status.url + '/api/docs' : '/api/docs';
   var tokens = (data && data.tokens) || [];
 
   return (
     <section className={'tab' + (active ? ' active' : '')} id="tab-http-api">
       <section className="card">
         <h2>HTTP API</h2>
-        <p className="muted">Expose typed actions to software on this host. Off by default. Every action requires a Bearer access token created below; tokens are stored only as hashes and shown once.</p>
+        <p className="muted">Expose typed actions to software on this host. Off by default. Every action requires a Bearer access token created below. Tokens are stored only as hashes and shown once.</p>
         {loadError && (
           <Callout kind="error">
             <div>HTTP API is unavailable: {loadError}</div>
@@ -307,7 +309,7 @@ export function HttpApiPage(props) {
         )}
         {statusInfo && data && data.status && data.status.running && (
           <div className="muted mt10">
-            Swagger UI: <a href="/api/docs" target="_blank" rel="noopener noreferrer">/api/docs</a>
+            Swagger UI: <a href={docsUrl} target="_blank" rel="noopener noreferrer">{docsUrl}</a>
           </div>
         )}
         {loading && !data && <p className="muted">Loading HTTP API settings…</p>}
