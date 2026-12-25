@@ -62,7 +62,7 @@ export function useConfigDraft() {
 
   // Validate the whole draft whenever it changes. Local checks catch the one
   // state the server would silently normalize (a restricted service with no
-  // selected clients); the server remains authoritative for everything else.
+  // selected clients). The server remains authoritative for everything else.
   useEffect(function () {
     if (!cfg || !dirty) return;
     var localErr = localValidationError(cfg);

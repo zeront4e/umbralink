@@ -126,7 +126,7 @@ func (a *App) promptIdentity(done func(id *client.Identity, err error)) {
 					done(id, nil)
 					return
 				}
-				// Stored passphrase no longer matches; fall through.
+				// Stored passphrase no longer matches. Fall through.
 			}
 		}
 	}
@@ -153,7 +153,7 @@ func (a *App) promptIdentity(done func(id *client.Identity, err error)) {
 }
 
 // showIdentityCreateDialog asks for a client name and a password (UI thread).
-// Create stays disabled until both are filled in; the name must be a valid
+// Create stays disabled until both are filled in. The name must be a valid
 // peer name because the server registers it as-is.
 func (a *App) showIdentityCreateDialog(cb func(name, password string, ok bool)) {
 	nameEntry := widget.NewEntry()

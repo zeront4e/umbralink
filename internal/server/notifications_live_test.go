@@ -54,7 +54,7 @@ func dialNotificationTestClient(t *testing.T, cfg *config.File, name string, kp 
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatalf("Connect %s never succeeded; last error: %v", name, err)
+			t.Fatalf("Connect %s never succeeded. Last error: %v", name, err)
 		}
 
 		time.Sleep(100 * time.Millisecond)
@@ -242,7 +242,7 @@ func TestServiceNotificationLiveAccessRestrictionAndPayload(t *testing.T) {
 		t.Fatalf("unknown service: err=%v, want service-not-found", err)
 	}
 
-	// Only alice owns service-a; bob cannot send a notification for it even
+	// Only alice owns service-a. Bob cannot send a notification for it even
 	// though he can access it.
 	bob := clients["bob"]
 	err = bob.SendServiceNotification(context.Background(), protocol.ServiceNotificationRequest{

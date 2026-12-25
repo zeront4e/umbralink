@@ -24,7 +24,7 @@ import (
 func runKeygen(args []string) {
 	fs := flag.NewFlagSet("keygen", flag.ExitOnError)
 
-	name := fs.String("name", "", "client name (required; must match the server configuration)")
+	name := fs.String("name", "", "client name (required. Must match the server configuration)")
 	password := fs.String("password", "", "passphrase protecting the key (or set UMBRALINK_PASSWORD)")
 	passwordStdin := fs.Bool("password-stdin", false, "read the passphrase from stdin")
 	out := fs.String("out", "", "identity file path (default: platform config dir)")
@@ -66,7 +66,7 @@ func runKeygen(args []string) {
 		}
 
 		if !ok {
-			fmt.Fprintf(os.Stderr, "error: %s already exists; not overwritten (use -force, or answer yes to the prompt, to back it up and replace it)\n", store.Path())
+			fmt.Fprintf(os.Stderr, "error: %s already exists. Not overwritten (use -force, or answer yes to the prompt, to back it up and replace it)\n", store.Path())
 			os.Exit(1)
 		}
 	}
@@ -107,12 +107,12 @@ func runKeygen(args []string) {
 // replaced. The old file is the only copy of the client's private key, so a
 // confirmed replacement first copies it to <path>.bak-<unix seconds> in the
 // same directory (0600). With force the backup and overwrite proceed
-// unconditionally; without it, a non-interactive run is refused (a script
+// unconditionally. Without it, a non-interactive run is refused (a script
 // must opt in explicitly) and a terminal asks y/N. It returns (true, nil) to
 // proceed, (false, nil) when the user declined, or an error to abort.
 func guardKeygenOverwrite(path string, force, interactive bool, in io.Reader, out io.Writer) (bool, error) {
 	if !force && !interactive {
-		return false, fmt.Errorf("%s already exists; re-run with -force to back it up and overwrite it", path)
+		return false, fmt.Errorf("%s already exists. Re-run with -force to back it up and overwrite it", path)
 	}
 
 	if !force {
@@ -254,7 +254,7 @@ func readLineNoEcho(stdin *os.File) (string, error) {
 	return string(trimCR(b)), nil
 }
 
-// readAllNoEcho reads all of r (plain read; use on already-unbuffered pipes).
+// readAllNoEcho reads all of r (plain read. Use on already-unbuffered pipes).
 func readAllNoEcho(r io.Reader) ([]byte, error) {
 	return io.ReadAll(r)
 }

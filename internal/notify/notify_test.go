@@ -388,7 +388,7 @@ func TestPruneDir(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Distinct mtimes; newer files have larger indexes.
+		// Distinct mtimes. Newer files have larger indexes.
 		if err := os.Chtimes(name, time.Unix(int64(i), 0), time.Unix(int64(i), 0)); err != nil {
 			t.Fatal(err)
 		}

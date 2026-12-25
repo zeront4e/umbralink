@@ -38,7 +38,7 @@ Request semantics:
   notification sound. Sound files are content-addressed too.
 - `ClickURL` is optional. A non-empty value must be an absolute URL with a
   scheme (at most 2048 bytes, no whitespace/control characters). `http` and
-  `https` require a host; custom app schemes such as `myapp://xyz` are
+  `https` require a host. Custom app schemes such as `myapp://xyz` are
   accepted. `javascript:`, `data:`, `file:`, `vbscript:` and `intent:` are
   rejected. An invalid URL is logged as a warning and the notification is
   shown without a click action.
@@ -74,8 +74,8 @@ Request semantics:
 - **Sound is played by umbralink itself** via pure-Go `oto` (PulseAudio/PipeWire
   with ALSA fallback) and the notification is sent with `suppress-sound=true`.
   The optional `sound-file` D-Bus hint is not reliably implemented across
-  daemons, so it is only used as a fallback when local playback cannot start;
-  that failure is logged as a warning and the notification is still shown.
+  daemons, so it is only used as a fallback when local playback cannot start.
+  That failure is logged as a warning and the notification is still shown.
 - Because the app plays the sound itself, desktop Do Not Disturb state is not
   automatically honoured for the sound. Notification display is still subject
   to the daemon/desktop settings.
@@ -88,9 +88,9 @@ Request semantics:
   shortcut carrying a matching AppUserModelID (AUMID). On first use the core
   creates/updates `%APPDATA%\Microsoft\Windows\Start Menu\Programs\umbralink.lnk`
   with AUMID `io.umbralink` and the current executable as its target. Failure
-  is logged as a warning; the toast may not display without it.
+  is logged as a warning. The toast may not display without it.
 - Custom icons use `file:///...` with `placement="appLogoOverride"`, which is
-  supported for desktop apps. Text is XML-escaped in Go; the toast XML is
+  supported for desktop apps. Text is XML-escaped in Go. The toast XML is
   passed to a fixed PowerShell script through a temporary XML file and
   environment variables, never interpolated into script code.
 - **Custom toast audio is not possible for an unpackaged Win32 app**: Microsoft
@@ -100,10 +100,10 @@ Request semantics:
   in-process with pure-Go `oto`. If local playback fails it logs a warning and
   omits the silent override so the default Windows toast sound plays.
 - Focus Assist / Do Not Disturb and per-app notification settings can suppress
-  the toast; Windows may also suppress or defer notifications in full-screen
+  the toast. Windows may also suppress or defer notifications in full-screen
   apps. The in-process sound is not tied to Focus Assist.
 - A configured `ClickURL` adds a protocol-activation `<action>` to the toast
-  XML; clicking the toast opens the URL with the OS default handler. Without a
+  XML. Clicking the toast opens the URL with the OS default handler. Without a
   URL no action is emitted and the toast keeps its default behaviour.
 - Windows 10/11 (`ToastGeneric`) is assumed.
 
@@ -113,13 +113,13 @@ Request semantics:
   `NotificationActivity.java`, `NotificationPoster.java`,
   `NotificationContentProvider.java`) posts notifications on the main thread
   with the full `android.*` method table. Go prepares files and dispatches an
-  `io.umbralink.action.NOTIFY` broadcast through `internal/keepalive`; the
+  `io.umbralink.action.NOTIFY` broadcast through `internal/keepalive`. The
   broadcast receiver is preferred and an activity trampoline is the fallback
   when `Context.sendBroadcast` cannot be resolved on the attached JNI thread.
   The receiver writes a marker file so Go can log permission/disabled failures
   and return the matching error.
 - **Small icon limitation:** Android's status-bar notification icon is always
-  rendered as a tinted alpha silhouette; a full-color status-bar icon is not
+  rendered as a tinted alpha silhouette. A full-color status-bar icon is not
   possible by OS design. The core generates a white alpha silhouette
   (`<hash>.small.png`) for the status bar (falling back to the umbralink mark's
   silhouette for opaque icons) and uses the original full-color PNG as the
@@ -127,7 +127,7 @@ Request semantics:
   silhouette.
 - **Sound requires a notification channel** (Android 8/API 26+) and a channel's
   sound is immutable after creation. Each distinct custom sound therefore gets
-  its own channel (`umbralink-sound-<first 8 hash chars>`); changing a sound
+  its own channel (`umbralink-sound-<first 8 hash chars>`). Changing a sound
   creates a new channel entry in Android settings. Old channels remain (the
   user may have customised them, so deleting them is avoided). On API < 26 the
   sound is set directly on the notification.
@@ -135,7 +135,7 @@ Request semantics:
   (`content://io.umbralink.notify/sound/<hash>.<ext>`) served by the exported
   read-only `NotificationContentProvider` from the app's private
   `files/umbralink-notify/sounds` directory. Only hash-named WAV/OGG/MP3 files
-  in that directory can be served; sound files are not pruned on Android so
+  in that directory can be served. Sound files are not pruned on Android so
   channel URIs stay valid across installs/updates.
 - A configured `ClickURL` is threaded through `keepalive.Notify` as the `url`
   intent extra. `NotificationPoster` validates the scheme again and sets an
@@ -143,7 +143,7 @@ Request semantics:
   browser or a registered app for a custom scheme. With no URL (or a rejected
   one) the content intent still launches umbralink as before.
 - Android 13+ requires the `POST_NOTIFICATIONS` runtime permission (already
-  declared in the manifest); the existing notification-permission trampoline
+  declared in the manifest). The existing notification-permission trampoline
   requests it for the foreground service, and a denied permission makes
   `Show` log a warning and return `ErrPermissionDenied`. If the user disabled
   notifications for umbralink, `Show` logs a warning and returns `ErrDisabled`.
@@ -164,7 +164,7 @@ Transport flow:
    to the server over its authenticated control stream.
 2. The server validates the authenticated client owns the named service,
    message length, and restriction names. Each restricted client must be a
-   configured client with access to the service; duplicates and the owner
+   configured client with access to the service. Duplicates and the owner
    itself are rejected. Empty/omitted restriction means every connected client
    with access.
 3. The server replies `TypeServiceNotifyResult` (success or a stable error
@@ -190,16 +190,16 @@ Transport flow:
 **Notification click URL.** The server administrator can give a service a
 `notification-url` (in `configuration.yml` or in the server web UI's service
 dialog). When a notification for that service is clicked, the receiving client
-opens the URL — an `https://` web page or a custom app scheme such as
+opens the URL - an `https://` web page or a custom app scheme such as
 `myapp://xyz`. The URL is server-admin-only: `send-service-notification` does
 not accept or override it, so an API token holder cannot redirect recipients.
-The same scheme policy (http/https and custom schemes; `javascript`, `data`,
+The same scheme policy (http/https and custom schemes. `javascript`, `data`,
 `file`, `vbscript`, `intent` rejected) is enforced in config validation and
 again on receiving clients. Without a configured URL notifications keep their
 previous click behaviour.
 
 The server web UI's service dialog uploads/clears the service notification
-sound alongside the icon; `ServiceConfig.Sound` is validated with the same
+sound alongside the icon. `ServiceConfig.Sound` is validated with the same
 WAV/OGG/MP3 limits (max 2 MiB decoded, 15 seconds). The Fyne client's
 Settings -> Notifications section configures the global rate limit and a
 global custom sound; every service row in the Services tab has a
@@ -219,7 +219,7 @@ directory.
 - Cross-compile checks: `GOOS=windows CGO_ENABLED=0 go test -c ./internal/notify`,
   `CGO_ENABLED=0 go build -tags nogui ./...`.
 - Real Windows verification still needs a Windows machine (toast display,
-  Start Menu shortcut/AUMID, custom icon, silent toast + sound; Focus Assist
+  Start Menu shortcut/AUMID, custom icon, silent toast + sound. Focus Assist
   behaviour).
 - Real Android verification needs a device/emulator (`build/build-android.sh`,
   then check notification icon/large icon, custom sound channel, permission

@@ -22,7 +22,7 @@ type NoResponse struct{}
 
 // Problem is the RFC 9457 error body returned by every failed API call.
 type Problem struct {
-	Type   string       `json:"type" doc:"Problem type URI; about:blank when no more specific type is defined."`
+	Type   string       `json:"type" doc:"Problem type URI. About:blank when no more specific type is defined."`
 	Title  string       `json:"title"`
 	Status int          `json:"status"`
 	Detail string       `json:"detail,omitempty"`
@@ -143,7 +143,7 @@ var actionNameRe = func(s string) bool {
 }
 
 // Register adds a typed action. It panics on a malformed definition or a
-// duplicate name; action definitions are compiled-in constants, so a bad one
+// duplicate name. Action definitions are compiled-in constants, so a bad one
 // is a programming error caught by tests at startup.
 func Register[Req any, Resp any](r *Registry, spec ActionSpec[Req, Resp]) {
 	if !actionNameRe(spec.Name) {
@@ -177,7 +177,7 @@ func Register[Req any, Resp any](r *Registry, spec ActionSpec[Req, Resp]) {
 	switch status {
 	case http.StatusOK, http.StatusCreated:
 		if respType == reflect.TypeOf(NoResponse{}) {
-			panic("httpapi: action " + spec.Name + " returns no data; use status 204")
+			panic("httpapi: action " + spec.Name + " returns no data. Use status 204")
 		}
 	case http.StatusNoContent:
 		if respType != reflect.TypeOf(NoResponse{}) {

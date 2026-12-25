@@ -122,7 +122,7 @@ func TestFormDialogInputsUseWidth(t *testing.T) {
 
 	defer d.Hide()
 
-	// The inputs get the dialog width minus the dialog/form padding; allow a
+	// The inputs get the dialog width minus the dialog/form padding. Allow a
 	// little slack for theme padding, but nowhere near the ~60px they used to
 	// get from hugging their minimum.
 	want := dialogWidth(win) - 100
@@ -248,7 +248,7 @@ func TestFormDialogShortStaysNatural(t *testing.T) {
 			form.Size().Height, scroll.Size().Height)
 	}
 
-	// The chrome (title, buttons, padding) is well under 160px; a popup much
+	// The chrome (title, buttons, padding) is well under 160px. A popup much
 	// taller than the form is one that stretched to fill the canvas.
 	if got := popup.Size().Height - form.Size().Height; got > 160 {
 		t.Errorf("popup exceeds the form height by %v, want the natural dialog height", got)
@@ -895,7 +895,7 @@ func TestFormHintTextFitsPhoneCanvas(t *testing.T) {
 // copyable error modal: the status bar shows one truncated line, so the full
 // message must be readable in the modal (word-wrapped and Selectable, so on
 // a phone it can also be long-pressed to copy). Copy puts the complete
-// message on the clipboard, fires onCopy once, and closes the modal; Close
+// message on the clipboard, fires onCopy once, and closes the modal. Close
 // closes it without copying. The modal fits a phone canvas.
 func TestErrorModalShowsFullTextAndCopies(t *testing.T) {
 	a := newTestApp(t)

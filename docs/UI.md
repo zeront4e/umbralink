@@ -51,7 +51,7 @@ and checkbox labels are common causes of a popup wider than a phone screen.
   width with `newMaxWidthContent(body, dialogWidth(win)-dialogContentPadding)`,
   put it in a vertical-only scroll, and size the dialog with
   `fitScrollDialogToCanvas` / `fitDialogToCanvas`. Configure the scroll with
-  `container.ScrollVerticalOnly`; horizontal scrolling is not an accepted
+  `container.ScrollVerticalOnly`. Horizontal scrolling is not an accepted
   fallback.
 - Do not place an `HBox` with buttons, entries, fixed-width widgets or
   unwrapped labels inside a modal body. It pins the modal's minimum width to

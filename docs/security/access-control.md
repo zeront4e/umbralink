@@ -14,13 +14,13 @@ Source: `internal/config/config.go` (`Access`, `ServiceConfig`, `File`,
   `access`, `listen-address`, optional metadata/icon/sound/http/notification-url.
 * `Access` is either `all`/`any`/`*` or an explicit client-name list.
   **Omitted/empty access means owner-only** (`Access{}.Allows(other)` is
-  false; `Access.MarshalYAML` writes an empty list, never `all`). The owner
+  false. `Access.MarshalYAML` writes an empty list, never `all`). The owner
   always reaches its own services (`canAccess` client==peer).
-* Validation enforces: names match `^[a-z0-9][a-z0-9-]{0,62}$`; unique
+* Validation enforces: names match `^[a-z0-9][a-z0-9-]{0,62}$`. Unique
   canonical loopback IPv4s inside `server.subnet` (inside `127.0.0.0/8`, at
   most /30, no network/broadcast, no 127.0.0.0/24 or 127.0.1.0/24). Unique
-  composite public keys; `created-at` required. TLS/ACME mutual exclusion;
-  ports/protocols valid and unique per owner. Access list names must exist;
+  composite public keys. `created-at` required. TLS/ACME mutual exclusion.
+  Ports/protocols valid and unique per owner. Access list names must exist.
   `listen-address` must be a specific unicast IP. Notification URLs and
   icons/sounds validated. Unknown YAML keys are rejected
   (`KnownFields(true)`).
@@ -79,7 +79,7 @@ Source: `internal/server/server.go` (`acceptClientStreams`,
 `routeClientStream`, `routePairing`), `internal/server/registry.go`
 (`authorizeTarget`).
 
-1. `acceptClientStreams` enforces `maxStreamsPerSession = 256`; each accepted
+1. `acceptClientStreams` enforces `maxStreamsPerSession = 256`. Each accepted
    stream is routed on a goroutine.
 2. `routeClientStream` drops unauthenticated sources, sets a 5s read deadline
    for the header, and decodes `protocol.DataHeader` (protocol/port/name
@@ -170,8 +170,8 @@ Source: `internal/server/service_requests.go`,
 
 * Announced services that are not configured (and do not match an existing
   configured service by exact name+ports) are tracked in
-  `service-requests.json` (`0600`, debounced. Caps 256 total / 64 per owner;
-  icon budget. Validated on load).
+  `service-requests.json` (`0600`, debounced. Caps 256 total / 64 per owner.
+  Icon budget. Validated on load).
 * Admin `POST /api/service-requests/accept` (authenticated web UI + CSRF,
   serialized by `configWriteMu`) re-validates the request, re-checks owner
   exists and port/name conflicts against the current config, appends a
@@ -201,7 +201,7 @@ Source: `Server.reload`/`reloadLocked` in `internal/server/server.go`,
   long-lived TCP tunnels and cached server UDP sockets are not forcibly closed
   by a config reload. Revoke/remove the client or restart to cut existing
   tunnels.
-* Announcement ports/protocols are normalized; `TypeServiceStatus` handling
+* Announcement ports/protocols are normalized. `TypeServiceStatus` handling
   has a 100ms per-session throttle. Control-loop log lines are rate-limited.
 
 ## Key source files/tests

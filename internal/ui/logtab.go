@@ -20,7 +20,7 @@ import (
 
 // The Log tab renders at most this many entries at once. The logbook keeps far
 // more (bounded by its capacity and retention), but a view of every retained
-// line would be thousands of widgets; the notice above the list says how many
+// line would be thousands of widgets. The notice above the list says how many
 // of how many are shown, and narrowing the time span reaches the older ones.
 const maxLogRendered = 500
 
@@ -33,7 +33,7 @@ const logEntrySpacing = 10
 const logRefreshInterval = time.Second
 
 // logSpans are the selectable time spans of the Log tab, in menu order. age 0
-// means "since this app session started" (the default: the live log); a
+// means "since this app session started" (the default: the live log). A
 // negative age means "everything the logbook still retains".
 var logSpans = []struct {
 	label string
@@ -75,7 +75,7 @@ var logRetentions = []struct {
 // follows them (auto-scroll) until the user scrolls up.
 //
 // Like every tab, the body scrolls and the text wraps, so the tab's minimum
-// size stays small enough for a phone; the entries are laid out with a
+// size stays small enough for a phone. The entries are laid out with a
 // deliberate gap between them instead of one continuous block of text.
 func (a *App) buildLogTab() {
 	a.logFollow = true
@@ -125,7 +125,7 @@ func (a *App) buildLogTab() {
 	a.refreshLog()
 }
 
-// buildLogControls builds the filter row (wide: one line; compact: stacked).
+// buildLogControls builds the filter row (wide: one line. Compact: stacked).
 // The selects carry their role in the selected text, so no separate caption
 // rows are needed and the header stays short on a phone. UI thread.
 func (a *App) buildLogControls() fyne.CanvasObject {
@@ -426,7 +426,7 @@ func (a *App) logEmptyState() fyne.CanvasObject {
 }
 
 // onLogScrolled tracks whether the view is pinned to the newest entry: while it
-// is, new entries keep scrolling into view; once the user scrolls up it stays
+// is, new entries keep scrolling into view. Once the user scrolls up it stays
 // put (and scrolling back to the bottom resumes following). UI thread.
 func (a *App) onLogScrolled(pos fyne.Position) {
 	if a.logScroll == nil {
@@ -597,7 +597,7 @@ func (l *logBodyLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 }
 
 // formatLogTime renders an entry's timestamp. Entries from today show only the
-// time (the common case in the live log); older ones carry the date so a
+// time (the common case in the live log). Older ones carry the date so a
 // multi-day view is unambiguous.
 func formatLogTime(t time.Time) string {
 	if t.IsZero() {

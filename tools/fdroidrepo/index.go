@@ -9,7 +9,7 @@ import (
 
 // The index formats below mirror what the F-Droid client deserializes
 // (fdroidclient: IndexV2.kt / IndexV1.kt). Field names and defaults must stay
-// compatible; see references/fdroid-format.md in the skill.
+// compatible. See references/fdroid-format.md in the skill.
 
 const (
 	defaultLocale = "en-US"

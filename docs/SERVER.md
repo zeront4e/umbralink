@@ -121,8 +121,8 @@ without leaving the terminal:
   a human-chosen one, since the verifier is a fast SHA-256 hash.
   `umbralink server init` creates one automatically for a fresh install.
   Closing the page then requires HTTP basic auth (any username). Deleting or
-  emptying the file **locks the UI** (`503`) until a password is restored;
-  rotation takes effect on the next request, no restart needed.
+  emptying the file **locks the UI** (`503`) until a password is restored.
+  Rotation takes effect on the next request, no restart needed.
 * **Loopback‑only.** The UI speaks plain HTTP, so it refuses to bind a
   non‑loopback address: the password would otherwise cross the network in
   cleartext. To reach it from another machine, forward the port over SSH

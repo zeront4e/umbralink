@@ -67,7 +67,7 @@ func safeIconData(data []byte) bool {
 }
 
 // serverIcon returns the icon resource for a server entry. Entries without a
-// custom icon show the umbralink mark; malformed or oversized icons are
+// custom icon show the umbralink mark. Malformed or oversized icons are
 // ignored.
 func serverIcon(e client.ServerEntry) fyne.Resource {
 	if e.Icon != "" {
@@ -92,7 +92,7 @@ func iconDesc(icon string) string {
 // bounded at the server's icon payload limit. The bytes are base64-encoded
 // straight into the saved server list (and every topology-carrying save), so
 // an unbounded read of a multi-gigabyte image would exhaust memory and pin
-// the oversized blob in the file; anything larger than the limit is refused
+// the oversized blob in the file. Anything larger than the limit is refused
 // instead.
 func readIconFile(path string) ([]byte, error) {
 	f, err := os.Open(path)

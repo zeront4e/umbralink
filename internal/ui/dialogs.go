@@ -58,7 +58,7 @@ func dialogWidth(win fyne.Window) float32 {
 // showErrorModal shows the full text of an error in a modal the user can read
 // in full and copy. The status bar is a single truncated line, so a long
 // error (a failed camera launch, a keychain failure) would otherwise be only
-// a clipped fragment; the modal presents the complete message word-wrapped in
+// a clipped fragment. The modal presents the complete message word-wrapped in
 // a vertical scroll (its height capped by the canvas, like the form dialogs)
 // with a Copy button for the clipboard. The text is also Selectable, so on a
 // phone it can be long-pressed to select and copy directly. onCopy (may be
@@ -224,7 +224,7 @@ const dialogContentPadding float32 = 32
 // reports a minimum wider than the window, Fyne grows the popup to it, and
 // the oversized modal is centered and clipped at both edges on a phone.
 // Capping the reported minimum to the dialog's own content width keeps the
-// modal inside the window no matter how long the form's text is; the app's
+// modal inside the window no matter how long the form's text is. The app's
 // own hints and labels are kept short enough to fit that width so nothing is
 // clipped in the process.
 //
@@ -257,7 +257,7 @@ type maxWidthContentRenderer struct {
 func (r *maxWidthContentRenderer) Layout(size fyne.Size) {
 	// Lay the content out at the full size it is given. The cap only bounds
 	// the reported minimum width (so the modal sizes to the cap, not to a
-	// child that would push it past the canvas); it does not shrink a wide
+	// child that would push it past the canvas). It does not shrink a wide
 	// layout.
 	r.content.Resize(size)
 }
@@ -465,7 +465,7 @@ var canvasObjectType = reflect.TypeOf((*fyne.CanvasObject)(nil)).Elem()
 
 // walkDialogObjects walks every object rendered in win's topmost overlay (the
 // dialog's popup), calling f for each. Fyne nests the dialog content in an
-// internal overlay container and a widget.PopUp; both expose the content in a
+// internal overlay container and a widget.PopUp. Both expose the content in a
 // public Content field, so the walk follows *fyne.Container objects, PopUp
 // Content, and a public Content field on other wrappers.
 func walkDialogObjects(win fyne.Window, f func(fyne.CanvasObject)) {

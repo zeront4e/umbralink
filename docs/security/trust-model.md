@@ -44,15 +44,15 @@ Source: `internal/client/trust.go`, `internal/client/peerinfo.go`,
   canonical IP, bracketed IPv6 unwrapped, trailing FQDN dot stripped, port
   included. Default port 8443). CLI and GUI use the same scope function.
 * **Verify flow (GUI):** `internal/ui/peertrust.go` shows the fingerprint from
-  the topology; `Client.VerifyPeerKey(name, key)` pins exactly the key whose
+  the topology. `Client.VerifyPeerKey(name, key)` pins exactly the key whose
   fingerprint was displayed (never a re-read of the live key), validates it,
   persists via `TrustStore.Verify`, bumps the trust epoch, and invalidates that
   peer's pairings. CLI: `umbralink peers verify -server ... -peer ... -key ...`
-  calls the same store; `forget` removes the record.
+  calls the same store. `forget` removes the record.
 * **Pairing behavior:** `peerManager.ensure` asks
-  `TrustStore.ExpectedKey`; a verified peer is authenticated against the
-  pinned key. If the server advertises a different key, state is `changed`;
-  pairing authenticates against the pinned key and therefore fails unless the
+  `TrustStore.ExpectedKey`. A verified peer is authenticated against the
+  pinned key. If the server advertises a different key, state is `changed`.
+  Pairing authenticates against the pinned key and therefore fails unless the
   peer really holds it. `initiate` and `accept` both enforce this.
 * **Strict mode:** `RequireVerified` (`-require-verified` / GUI Settings)
   refuses peers whose state is not `verified` in both `initiate` and `accept`.
@@ -60,7 +60,7 @@ Source: `internal/client/trust.go`, `internal/client/peerinfo.go`,
   bumps the manager epoch and `enforceStrict` immediately drops unverified
   pairings, not just future connections.
 * **In-flight race protection:** every pairing captures manager/trust epochs
-  and expected key; `storePair` / `ensure` re-check topology, expected key,
+  and expected key. `storePair` / `ensure` re-check topology, expected key,
   trust epoch, and strict mode before installing a pair. `invalidate`
   (called on verify/forget) bumps the manager epoch, so a handshake started
   under an old key cannot be installed after a pin change.

@@ -138,7 +138,7 @@ Consequences:
 * The container binds `0.0.0.0:7243` (it must, to be reachable through the
   published port) and the entrypoint passes `-webui-allow-exposed` for that.
   That is only safe because compose publishes the port to **host loopback**
-  (`127.0.0.1:7243:7243`); the server has no TLS for this page, so never
+  (`127.0.0.1:7243:7243`). The server has no TLS for this page, so never
   change the publish to a public interface without putting TLS in front of
   it.
 
@@ -174,11 +174,11 @@ Notes:
 * **No `-pin` needed** - the server presents a publicly signed Let's Encrypt
   certificate, so normal certificate verification against the system roots
   succeeds. Optional: add `-pin <FINGERPRINT>` to pin the exact leaf (see
-  below); `-ca` / `-insecure` are available as usual.
+  below). `-ca` / `-insecure` are available as usual.
 * `-port 443` is required for the domain path - the client default is
   `8443` (`8443/udp` is also published, so reaching the host by IP works
   without `-port`).
-* Registered clients dial the default path `/umbralink`; the join token path
+* Registered clients dial the default path `/umbralink`. The join token path
   (`/umbralink/<token>`) is only where unregistered clients request a join.
 * The join token is in `deploy/docker/data/configuration.yml` (`join-path:`) and in the authenticated web UI. It is not printed to container logs (the server prints it only to an interactive terminal).
 * GUI clients: enter the host `vpn.example.com` and port `443`.
@@ -356,7 +356,7 @@ Success: `curl` exit code 0 and the expected body.
 ### Client troubleshooting
 
 * **`UMBRALINK_PASSWORD is required`** → set it in the environment or a `.env`
-  file next to `compose.client.yml`; it's the passphrase the identity is created
+  file next to `compose.client.yml`. It's the passphrase the identity is created
   / unlocked with.
 * **`unlock identity: …`** → `UMBRALINK_PASSWORD` doesn't match
   `client-data/identity.json` (wrong passphrase, or a `identity.json` made with

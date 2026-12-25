@@ -194,7 +194,7 @@ func TestSetTargetSDKMissingAttribute(t *testing.T) {
 	}
 	for i := range m {
 		if m[i] != orig[i] {
-			// i+1..i+3 are the int value; i-1 is the type byte.
+			// i+1..i+3 are the int value. I-1 is the type byte.
 			m[i-1] = 0x03
 			if _, err := setTargetSDK(m, 36); err == nil {
 				t.Fatal("expected an error for a non-int targetSdkVersion")

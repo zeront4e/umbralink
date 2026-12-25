@@ -365,7 +365,7 @@ func (l *Logbook) Close() {
 // Sink returns an io.Writer that records every line it receives and, when echo
 // is non-nil, also writes a timestamped "2006-01-02 15:04:05 LEVEL message"
 // line there (the console destination). level may be LevelAuto to classify
-// each line (see Classify); a fixed level stamps every line with it.
+// each line (see Classify). A fixed level stamps every line with it.
 //
 // It is meant for a *log.Logger built with no prefix and no flags, so the line
 // arrives without a duplicated timestamp.
@@ -375,7 +375,7 @@ func (l *Logbook) Sink(level Level, echo io.Writer) io.Writer {
 
 // Classify guesses a level from a plain log line. The transport core logs
 // everything through one Printf-style logger, so the severity is derived from
-// the text; the GUI's own Log tab can then filter on it.
+// the text. The GUI's own Log tab can then filter on it.
 func Classify(msg string) Level {
 	m := strings.ToLower(msg)
 
@@ -474,7 +474,7 @@ func (s *sink) Write(p []byte) (int, error) {
 			s.tailOverflow = false
 
 			if overflow && len(line) == maxSinkLineBytes {
-				// Line was truncated; emit it (the cap marker is applied by
+				// Line was truncated. Emit it (the cap marker is applied by
 				// capMessage based on rune count, so mark it explicitly).
 				line = append(line, []byte(" …")...)
 			}

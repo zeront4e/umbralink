@@ -18,7 +18,7 @@ import (
 
 // checkServerRowButtons asserts the per-row action button texts for the
 // current layout. In the compact (phone) layout the rows are icon-only so
-// name + three buttons fit a narrow width; otherwise they carry their text.
+// name + three buttons fit a narrow width. Otherwise they carry their text.
 // A freshly created row is rendered through the app's own row renderer, so
 // the assertion follows exactly what the list would draw at either width.
 func checkServerRowButtons(t *testing.T, a *App, compact bool) {
@@ -263,7 +263,7 @@ func TestCompactContentFitsPhoneWidth(t *testing.T) {
 // TestServerRowFitsPhone is a regression test for the compact (phone)
 // server card overflowing: a server name or the host:port line is one or
 // more unbroken tokens, so squeezing them into the column between the icon
-// and the action buttons broke them mid-word every few characters; and with
+// and the action buttons broke them mid-word every few characters. And with
 // the "● connected" state plus three buttons the combined minimums exceeded
 // the card width, so the text ran off the card's right edge. The card now
 // stacks (a header line of icon + buttons, then the name and address, each
@@ -566,7 +566,7 @@ func TestRootContentRenders(t *testing.T) {
 		}
 	}
 
-	// A rendered UI (gradient field + text + icons) has many colors; a blank
+	// A rendered UI (gradient field + text + icons) has many colors. A blank
 	// window is a single uniform background color.
 	if n := len(seen); n < 64 {
 		t.Fatalf("capture has only %d distinct colors, want a rendered UI - the root content is probably not walker-visible", n)

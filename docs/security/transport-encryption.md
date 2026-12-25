@@ -10,7 +10,7 @@ end-to-end layer (see [end-to-end-encryption.md](end-to-end-encryption.md)).
 * Application protocol: `protocol.AppProtocol = "umbralink/4"` in
   `internal/protocol/protocol.go`. The server advertises it in
   `webtransport.Server.ApplicationProtocols` (`internal/server/server.go`,
-  `Start`); the client uses it in `internal/client/client.go`, `New`
+  `Start`). The client uses it in `internal/client/client.go`, `New`
   (`webtransport.Transport.ApplicationProtocols`). Version 4 means the auth
   payload includes TLS channel binding. Older ALPNs cannot connect.
 * Default endpoint path: `protocol.DefaultPath` (`/umbralink`). A configured
@@ -24,7 +24,7 @@ end-to-end layer (see [end-to-end-encryption.md](end-to-end-encryption.md)).
 
 1. **ACME (Let's Encrypt, in-process):** `server.tls.acme-domain` is set.
    `newACMEManager` in `internal/server/acme.go` wraps certmagic with an HTTP-01
-   challenge listener (`acme-http-port`, default 80); `Start` calls
+   challenge listener (`acme-http-port`, default 80). `Start` calls
    `ensureIssued` before binding the QUIC listener and refuses to start if
    issuance fails (no self-signed fallback). TLS 1.3 and
    `security.DefaultCurvePreferences` are set on that branch.
@@ -104,7 +104,7 @@ The mux is a single `HandleFunc("/")` in `internal/server/server.go`:
 
 1. `tryBeginSession(remoteIP)` reserves a global/per-IP session slot **before**
    path comparison. At saturation every path gets the same `503` +
-   `Retry-After: 5`; this prevents 503-vs-drop from confirming a join token.
+   `Retry-After: 5`. This prevents 503-vs-drop from confirming a join token.
 2. `isJoinPath` is true only when `server.join-path` is non-empty **and** a
    constant-time compare matches `EffectiveJoinPath()`.
 3. Only the default path or the configured join path is served. Anything else
@@ -118,8 +118,8 @@ The mux is a single `HandleFunc("/")` in `internal/server/server.go`:
 5. The WebTransport `Upgrade` is bounded by `server.auth-timeout` with a timer
    that drops the QUIC connection if the client stalls the upgrade.
 6. On upgrade failure the session slot is released and the connection is
-   dropped. On success `handleSession` owns the slot until the session ends;
-   error/pending sessions stay counted through their teardown grace period.
+   dropped. On success `handleSession` owns the slot until the session ends.
+   Error/pending sessions stay counted through their teardown grace period.
 
 Join path semantics are detailed in
 [authentication-and-join.md](authentication-and-join.md).
@@ -137,7 +137,7 @@ Join path semantics are detailed in
   destination session, and aborts on all early returns.
 * Client side: `acceptStreamsLoop` bounds concurrent incoming handlers
   (`maxIncomingClientStreams = 256`) and `handleIncomingStream` bounds the
-  header/prefix read (`incomingHeaderTimeout = 5s`); stalled streams are
+  header/prefix read (`incomingHeaderTimeout = 5s`). Stalled streams are
   cancelled.
 
 ## Step 8 - Relay correctness and data-plane routing
@@ -154,8 +154,8 @@ Join path semantics are detailed in
 
 Routing is access-controlled in `routeClientStream`/`routeClientDatagram`
 (see [access-control.md](access-control.md)). The server ignores the client's
-claimed source name and re-encodes the authenticated name when forwarding;
-pairing streams are routed through `routePairing` (port 0, live target, not
+claimed source name and re-encodes the authenticated name when forwarding.
+Pairing streams are routed through `routePairing` (port 0, live target, not
 self/server, rate-limited). For client-to-client traffic the server sees only
 the routing header and ciphertext.
 

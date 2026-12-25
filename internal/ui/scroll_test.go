@@ -84,7 +84,7 @@ func TestTabScrollsWrapTheStockScrim(t *testing.T) {
 			ov, ok := pad.Objects[0].(*container.ThemeOverride)
 
 			if !ok {
-				t.Fatal("the tab scroll is not wrapped in a ThemeOverride; the stock scroll scrim would show")
+				t.Fatal("the tab scroll is not wrapped in a ThemeOverride. The stock scroll scrim would show")
 			}
 
 			if !transparent(ov.Theme.Color(theme.ColorNameShadow, theme.VariantLight)) {
@@ -190,7 +190,7 @@ func TestFormDialogScrollIsShadowless(t *testing.T) {
 	})
 
 	if ov == nil {
-		t.Fatal("the dialog scroll is not wrapped in a ThemeOverride; the stock scroll scrim would show")
+		t.Fatal("the dialog scroll is not wrapped in a ThemeOverride. The stock scroll scrim would show")
 	}
 
 	if !transparent(ov.Theme.Color(theme.ColorNameShadow, theme.VariantLight)) {

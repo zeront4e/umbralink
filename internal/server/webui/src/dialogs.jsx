@@ -220,7 +220,7 @@ function PromptDialog(props) {
   );
 }
 
-// Preact renders arrays as children; this wrapper simply keeps the footer
+// Preact renders arrays as children. This wrapper simply keeps the footer
 // readable without affecting layout.
 function FragmentButtons(props) {
   return <>{props.children}</>;

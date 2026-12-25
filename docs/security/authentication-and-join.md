@@ -18,11 +18,11 @@ Source: `internal/security/identity.go`.
   (`EncodePublicKey`/`ParsePublicKey`, strict canonical base64, length checks,
   ML-DSA key validation).
 * Signature token: `umbralink-sig-v1:ed25519+ml-dsa-65:<base64>`.
-  `Sign` signs the same message with both halves; `VerifySignature` requires
+  `Sign` signs the same message with both halves. `VerifySignature` requires
   **both** to verify. ML-DSA uses the fixed context `"umbralink-v1"`.
 * Fingerprint: domain-separated SHA-256 of
   `"umbralink-key-fingerprint-v1\x00" || raw_public_key`, base64
-  (`PublicKeyFingerprint`); `ShortKeyID` is its first 12 characters.
+  (`PublicKeyFingerprint`). `ShortKeyID` is its first 12 characters.
 * The client's private key is stored encrypted (see
   [local-data-protection.md](local-data-protection.md)).
 
@@ -40,7 +40,7 @@ Source: `Server.Start` mux handler in `internal/server/server.go`.
 4. Only `protocol.DefaultPath` (`/umbralink`) and the join path are served.
    Anything else is dropped via `dropRequest` (QUIC connection closed, no HTTP
    reply).
-5. `wt.Upgrade` is bounded by `server.auth-timeout`; on failure the connection
+5. `wt.Upgrade` is bounded by `server.auth-timeout`. On failure the connection
    is dropped and the slot released.
 
 ## Step 3 - Control stream and TLS channel binding
@@ -110,7 +110,7 @@ Source: `Server.verifyAuth` in `internal/server/session.go`.
    names indistinguishable. Detailed auth errors are sent only after the
    registered key has proven possession, or on the token-protected join path.
 6. `handleSession` treats `errSilentAuthDrop` by closing the session without a
-   `TypeErr`; other errors send `TypeErr` + control FIN. Pending-approval sends
+   `TypeErr`. Other errors send `TypeErr` + control FIN. Pending-approval sends
    `AuthResult{AwaitingApproval, Fingerprint}` + FIN (no session close capsule,
    so the result is delivered). Test: `join_live_test.go`.
 
@@ -128,7 +128,7 @@ Source: `Server.handleSession`, `Server.register`,
    while the handshake was in flight therefore prevents registration.
 2. `register` replaces any previous live session for that name and clears its
    announcements. `unregister` removes it and broadcasts topology.
-3. `armSessionExpiry` schedules a timer at `CreatedAt + key-expiry`; when it
+3. `armSessionExpiry` schedules a timer at `CreatedAt + key-expiry`. When it
    fires it re-checks the live config (reload may have extended expiry or
    removed the client) and closes the session if invalid. `controlLoop` also
    checks `sessionKeyInvalid` on every message.
@@ -147,11 +147,11 @@ Source: `internal/server/join.go`, `handleWebUIJoinApprove`/`Reject` in
   (`config.joinTokenRe`); `NewJoinToken()` generates 16 characters from an
   unambiguous alphabet using crypto/rand with rejection sampling (~78 bits).
   `server init` and the Docker entrypoint mint one. An empty token disables
-  join requests; `EffectiveJoinPath()` returns `""`, so the default path is
+  join requests. `EffectiveJoinPath()` returns `""`, so the default path is
   never treated as a join path.
 * **Recording:** only on the join path, after valid signature/name checks,
   `joinStore.Record(auth, remote, expiry)` runs. Requests are keyed by the
-  public-key fingerprint; storage is `join-requests.json` next to the config
+  public-key fingerprint. Storage is `join-requests.json` next to the config
   (`0600`, atomic temp+rename, debounced writes).
 * **Limits:** cap 256 pending requests (new requests refused at the cap,
   existing not evicted), per-source-IP new-key budget 64/min (IPv6 `/64`

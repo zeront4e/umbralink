@@ -40,7 +40,7 @@ func (wtAddr) Network() string { return "webtransport" }
 func (wtAddr) String() string  { return "webtransport" }
 
 // wtDataStream adapts a WebTransport stream for the E2E record layer. Its
-// CloseWrite is the transport's send FIN; Close is a hard close that also
+// CloseWrite is the transport's send FIN. Close is a hard close that also
 // cancels the read direction (so a torn-down relay never leaks a half-open
 // stream).
 type wtDataStream struct {

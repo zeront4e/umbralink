@@ -17,10 +17,10 @@ func runAdd(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&opts.IconPath, "icon", "", "PNG app icon (required)")
 	fs.StringVar(&opts.KeyPath, "key", "", "repository signing private key, PKCS#8 DER (required)")
 	fs.StringVar(&opts.CertPath, "cert", "", "repository signing certificate, PEM or DER (required)")
-	fs.StringVar(&opts.APKSigner, "apksigner", "", "apksigner binary (default: from PATH; aapt2 is taken from the same directory)")
+	fs.StringVar(&opts.APKSigner, "apksigner", "", "apksigner binary (default: from PATH. Aapt2 is taken from the same directory)")
 	fs.StringVar(&opts.AAPT2, "aapt2", "", "aapt2 binary (default: next to apksigner, else from PATH)")
 	fs.IntVar(&opts.Keep, "keep", 0, "keep only the N newest versions in the index and delete older APKs (0 keeps all)")
-	fs.Int64Var(&opts.Timestamp, "timestamp", 0, "index timestamp in unix milliseconds (default: now; must stay newer than the previous index)")
+	fs.Int64Var(&opts.Timestamp, "timestamp", 0, "index timestamp in unix milliseconds (default: now. Must stay newer than the previous index)")
 
 	fs.Usage = func() {
 		fmt.Fprint(stderr, `Usage: fdroidrepo add --repo-dir DIR --address URL --apk FILE --metadata FILE --icon PNG --key KEY --cert CERT [flags]

@@ -17,12 +17,12 @@ import (
 // This file owns the GUI's keep-alive policy: background reconnection after
 // network drops, the Android wake lock / foreground service, and the idle
 // power-saving cutoff. The transport mechanics live in internal/client
-// (Client's idle watchdog and Keeper's reconnect loop); the GUI only decides
+// (Client's idle watchdog and Keeper's reconnect loop). The GUI only decides
 // *when* they apply, based on the user's settings and the app foreground
 // state.
 
 // keepSessionAlive acquires the background resources for a live session. A
-// wake lock keeps the CPU (and the QUIC session) from being suspended; the
+// wake lock keeps the CPU (and the QUIC session) from being suspended. The
 // foreground service elevates the process so the OS does not freeze or kill
 // it once the app is backgrounded (both are no-ops off Android). With the
 // keep-alive setting off the session stays foreground-only, so nothing is
@@ -125,7 +125,7 @@ func (a *App) applyIdlePolicyTo(cl *client.Client) {
 
 // setAppForeground handles Fyne's app lifecycle: entering the foreground
 // suspends the idle cutoff (the app is in active use) and wakes a reconnect
-// waiting out its backoff; leaving it enables the cutoff, so a session nobody
+// waiting out its backoff. Leaving it enables the cutoff, so a session nobody
 // uses can be dropped to save power. The callback runs on the UI thread.
 func (a *App) setAppForeground(fg bool) {
 	a.mu.Lock()
@@ -231,7 +231,7 @@ func (a *App) onReconnecting(gen int, id *client.Identity, attempt int, delay ti
 		}
 	}
 
-	a.logger.Printf("session lost (%v); reconnect attempt %d in %s",
+	a.logger.Printf("session lost (%v). Reconnect attempt %d in %s",
 		cause, attempt, delay.Round(time.Millisecond))
 
 	fyne.Do(func() {

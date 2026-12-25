@@ -27,7 +27,7 @@ func (s *Server) serviceProbeLoop() {
 
 // probeServerServices checks every configured service owned by the server and
 // broadcasts a TypeServiceStatus for each service that can be checked. UDP
-// ports cannot be verified and are ignored; a service with no checkable port
+// ports cannot be verified and are ignored. A service with no checkable port
 // reports no status (peers keep showing "unknown" for it).
 func (s *Server) probeServerServices() {
 	cfg := s.snapshot()

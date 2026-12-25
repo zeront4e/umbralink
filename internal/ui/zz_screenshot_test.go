@@ -22,7 +22,7 @@ import (
 // the modal dialogs to PNGs under /tmp/uidlg for visual review), not an
 // assertion-bearing test. It must stay opt-in because it runs *after*
 // TestConnectDoesNotDeadlock, which leaves a background goroutine behind that
-// builds a Fyne dialog; Fyne's test driver executes fyne.Do on whatever
+// builds a Fyne dialog. Fyne's test driver executes fyne.Do on whatever
 // goroutine calls it and its text measuring cache is process-global, so the
 // two tests' measuring work corrupts harfbuzz state and panics.
 const shotsEnv = "UMBRALINK_UI_SCREENSHOTS"
@@ -45,7 +45,7 @@ func newShotApp(t *testing.T) *App {
 	a.ident = ident
 
 	// The stores must be wired (non-nil) so refreshSettingsTab can read
-	// their file paths; a nil typed store would panic in filePathOf.
+	// their file paths. A nil typed store would panic in filePathOf.
 	a.dataDir = t.TempDir()
 
 	srv, err := client.NewServerStore(filepath.Join(a.dataDir, "servers.json"))

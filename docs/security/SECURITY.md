@@ -78,7 +78,7 @@ directory and is outside the protection boundary. See
 * Client-to-client data has no plaintext fallback. The server never imports
   `internal/e2e` in production code.
 * Auth: registered client name + matching key + server-recorded `created-at`
-  within `server.key-expiry`; auth signature bound to the TLS connection.
+  within `server.key-expiry`. Auth signature bound to the TLS connection.
 * Default path `/umbralink` serves registered clients only. Join requests are
   recorded only on a configured secret join path (16–24 chars). An empty
   `join-path` disables joins. Unproven auth failures are silent.

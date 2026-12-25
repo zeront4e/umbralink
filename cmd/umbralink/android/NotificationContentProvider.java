@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 
 /**
  * Read-only provider for notification sound files. Android notification
- * channels store a content:// URI for their custom sound; the URI must remain
+ * channels store a content:// URI for their custom sound. The URI must remain
  * stable for the lifetime of the install. Only hash-named files inside the
  * app's private notification media directory are served.
  */

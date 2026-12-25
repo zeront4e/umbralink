@@ -3,7 +3,7 @@ import { browserPort } from '../utils.js';
 function ServicesCell(props) {
   var peer = props.peer;
   var services = peer.services || [];
-  if (!services.length) return <span className="muted">—</span>;
+  if (!services.length) return <span className="muted">-</span>;
   return (
     <span className="service-links">
       {services.map(function (s, i) {
@@ -48,7 +48,7 @@ export function OverviewPage(props) {
                         {p.server && <span className="muted"> (server)</span>}
                       </td>
                       <td>{p.ip}</td>
-                      <td>{p.online ? <ServicesCell peer={p} /> : <span className="muted">—</span>}</td>
+                      <td>{p.online ? <ServicesCell peer={p} /> : <span className="muted">-</span>}</td>
                     </tr>
                   );
                 })}

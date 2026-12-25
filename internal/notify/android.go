@@ -27,7 +27,7 @@ func resolveWorkDir(opt string) string {
 
 func (n *Notifier) showPlatform(p *prepared) error {
 	if !keepalive.RuntimeAvailable() {
-		n.warnf("notification attempted but the Android runtime bridge is unavailable; notifications are unsupported on this client host")
+		n.warnf("notification attempted but the Android runtime bridge is unavailable. Notifications are unsupported on this client host")
 		return fmt.Errorf("%w: Android runtime unavailable", ErrUnsupported)
 	}
 
@@ -64,7 +64,7 @@ func (n *Notifier) showPlatform(p *prepared) error {
 
 	if err != nil {
 		if errors.Is(err, keepalive.ErrNoRuntime) {
-			n.warnf("notification attempted but the Android runtime could not be reached; notifications are unsupported on this client host")
+			n.warnf("notification attempted but the Android runtime could not be reached. Notifications are unsupported on this client host")
 			return fmt.Errorf("%w: %v", ErrUnsupported, err)
 		}
 

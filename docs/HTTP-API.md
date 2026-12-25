@@ -49,7 +49,7 @@ In the client Settings tab or the server web UI HTTP API tab:
 4. Create at least one access token.
 
 The API can be enabled with zero tokens, but every action request then fails
-with `401`; the UI warns about this. The desired setting and the actual
+with `401`. The UI warns about this. The desired setting and the actual
 listener are shown separately. If binding fails, the previous listener (if
 any) stays active and the UI displays the bind error. Applying a new address
 binds the new listener before closing the old one.
@@ -106,7 +106,7 @@ An action is an RPC-style call, not a REST resource:
 - Technically GET-like actions (`get-*`) are still POST, named after their
   intent. Use `create-*`, `update-*` and `remove-*` for mutations.
 - Errors always use `application/problem+json` (RFC 9457). `code` is the
-  stable machine-readable value; `detail` is for humans.
+  stable machine-readable value. `detail` is for humans.
 
 Recommended status codes:
 
@@ -127,7 +127,7 @@ Recommended status codes:
 | `503` | An action dependency is temporarily unavailable |
 
 Authentication runs before action lookup and method checks. An unauthenticated
-request to an unknown action therefore gets `401`, not `404`; callers cannot
+request to an unknown action therefore gets `401`, not `404`. Callers cannot
 use the API to enumerate actions. The access log records every action request,
 including rejected and unknown ones.
 
@@ -283,12 +283,12 @@ Client-side only. Requires a valid Bearer token from this client's API.
 
 - `service` (required): name of a service **this client provides** (a service
   configured for it on the server, or one announced from its My services).
-  The authenticated client is the service owner; a client can never send a
+  The authenticated client is the service owner. A client can never send a
   notification for another client's or the server's service.
 - `message` (required): notification body, 1-2000 characters.
 - `optionalClientRestriction` (optional): if omitted or `[]`, every connected
   client with access to the service receives the notification. If non-empty,
-  only the listed connected clients receive it; every listed client must be a
+  only the listed connected clients receive it. Every listed client must be a
   configured client that has access to the service, and duplicates or the
   service owner itself are rejected with `422`.
 

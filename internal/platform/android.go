@@ -178,7 +178,7 @@ func OpenURL(url string) error {
 
 	cmd := exec.Command("am", "start", "-a", "android.intent.action.VIEW", "-d", url)
 
-	// The activity manager can print a large Java stack trace on failure; cap
+	// The activity manager can print a large Java stack trace on failure. Cap
 	// it so the error stays readable in the UI (see execOutputForError).
 	if out, err := cmd.CombinedOutput(); err != nil {
 		if s := execOutputForError(out); s != "" {
@@ -210,7 +210,7 @@ func cameraCaptureShell(outPath string, timeout time.Duration) error {
 	cmd := exec.Command("am", "start", "-a", "android.media.action.IMAGE_CAPTURE",
 		"--eu", "android.media.EXTRA_OUTPUT", uri)
 
-	// The activity manager can print a large Java stack trace on failure; cap
+	// The activity manager can print a large Java stack trace on failure. Cap
 	// it so the error stays readable in the UI (see execOutputForError).
 	if out, err := cmd.CombinedOutput(); err != nil {
 		if s := execOutputForError(out); s != "" {

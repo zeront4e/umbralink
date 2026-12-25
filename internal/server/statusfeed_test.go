@@ -11,7 +11,7 @@ import (
 
 // TestPublishServiceStatusThrottlesUnchanged is the idle-traffic guard: an
 // unchanged status report must not be re-broadcast on every probe tick (which
-// used to wake every connected phone every 5s); a changed report must go out
+// used to wake every connected phone every 5s). A changed report must go out
 // immediately.
 func TestPublishServiceStatusThrottlesUnchanged(t *testing.T) {
 	s := newAuthTestServer(t, config.NewDefault())

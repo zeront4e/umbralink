@@ -12,7 +12,7 @@ const appDataDir = "/data/data/io.umbralink/files"
 // baseDirRoot is the app's private files directory. gomobile apps run
 // without $HOME or $XDG_CONFIG_HOME, so os.UserConfigDir is unusable and the
 // private files dir is the canonical writable location. The JNI lookup is
-// the primary path (it stays correct if the app id ever changes); the
+// the primary path (it stays correct if the app id ever changes). The
 // constant fallback covers devices where the JavaVM cannot be located from
 // the isolated class loader namespace.
 func baseDirRoot() (string, error) {

@@ -100,7 +100,7 @@ func main() {
 		// Drop the original extra field: the source APK packs 4-byte
 		// alignment padding in it as raw zero bytes, which does not round-trip
 		// through the zip writer. Alignment is re-established by the
-		// subsequent zipalign pass; only the stored/deflate method is
+		// subsequent zipalign pass. Only the stored/deflate method is
 		// preserved (the .so and .dex must stay uncompressed).
 		hdr.Extra = nil
 		w, err := zw.CreateHeader(&hdr)
@@ -169,7 +169,7 @@ func setTargetSDK(m []byte, newTarget int) (int, error) {
 			return 0, fmt.Errorf("truncated chunk header at offset %d", p)
 		}
 		typ, csz := u16(m, p), int(u32(m, p+4))
-		// A chunk must at least carry its own header; a smaller size would
+		// A chunk must at least carry its own header. A smaller size would
 		// not advance the walk (infinite loop) on a corrupt file.
 		if csz < 8 {
 			return 0, fmt.Errorf("chunk at offset %d has invalid size %d", p, csz)

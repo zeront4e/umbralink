@@ -96,7 +96,7 @@ func dialKeepAliveClient(t *testing.T, cfg *config.File, kp security.KeyPair, id
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatalf("Connect never succeeded; last error: %v", err)
+			t.Fatalf("Connect never succeeded. Last error: %v", err)
 		}
 
 		time.Sleep(100 * time.Millisecond)

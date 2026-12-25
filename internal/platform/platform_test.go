@@ -74,7 +74,7 @@ func TestExecOutputForError(t *testing.T) {
 			t.Errorf("long output not marked truncated: %q", got[len(got)-10:])
 		}
 
-		// The cap is on the collapsed string; the trailing ellipsis is added
+		// The cap is on the collapsed string. The trailing ellipsis is added
 		// on top, so the result must be just over the limit, never huge.
 		if len(got) > execOutputLimit+3 {
 			t.Errorf("output length = %d, want <= %d (limit + ellipsis)", len(got), execOutputLimit+3)

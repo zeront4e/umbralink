@@ -38,8 +38,8 @@ func trustLine(info client.PeerInfo) string {
 
 // trustLabel renders the trust line with a state color: a verified peer gets
 // plain neutral text and no icon (the old state dot was confused with the
-// peer's online/offline dot); an unverified peer gets orange warning text with
-// a warning triangle; a changed key gets the same treatment in the error
+// peer's online/offline dot). An unverified peer gets orange warning text with
+// a warning triangle. A changed key gets the same treatment in the error
 // color. The text is a RichText segment with a themed ColorName, so the color
 // is re-resolved automatically when the theme mode is toggled (no tab rebuild
 // needed).
@@ -152,7 +152,7 @@ func (a *App) peerTrustInfo(name string) (client.PeerInfo, bool) {
 }
 
 // checkPeerTrust shows the one-time introduction and warns about changed keys.
-// It must run on the UI thread (it opens dialogs); it is called from the
+// It must run on the UI thread (it opens dialogs). It is called from the
 // OnTopology callback inside fyne.Do.
 func (a *App) checkPeerTrust() {
 	a.mu.Lock()

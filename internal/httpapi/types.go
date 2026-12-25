@@ -122,7 +122,7 @@ type PeerSummary struct {
 	Name      string    `json:"name"`
 	Kind      PeerKind  `json:"kind"`
 	Connected bool      `json:"connected"`
-	LocalIP   string    `json:"localIp,omitempty" doc:"Loopback address this client can dial to reach the peer; absent on server snapshots."`
+	LocalIP   string    `json:"localIp,omitempty" doc:"Loopback address this client can dial to reach the peer. Absent on server snapshots."`
 	Services  []Service `json:"services" doc:"Services of the peer that are visible to this instance."`
 }
 
@@ -143,7 +143,7 @@ type ServicePort struct {
 
 // ServerStatus describes the server's configured clients and its own
 // services. The server API does not expose dialable local endpoints for
-// remote client services; those live behind each client's own API.
+// remote client services. Those live behind each client's own API.
 type ServerStatus struct {
 	Services []Service       `json:"services" doc:"Services owned by the server."`
 	Clients  []ClientSummary `json:"clients" doc:"All configured clients, online or not."`
@@ -154,5 +154,5 @@ type ClientSummary struct {
 	Name      string    `json:"name"`
 	LocalIP   string    `json:"localIp" doc:"Loopback IP assigned to this client in the mesh."`
 	Connected bool      `json:"connected"`
-	Services  []Service `json:"services" doc:"Services of the client when it is connected; empty otherwise."`
+	Services  []Service `json:"services" doc:"Services of the client when it is connected. Empty otherwise."`
 }

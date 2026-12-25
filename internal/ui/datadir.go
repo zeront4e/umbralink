@@ -14,7 +14,7 @@ import (
 
 // pointerFileName is the file inside the default data directory that records
 // a user-chosen data directory (a plain-text absolute path). It must match
-// the name the client package writes; the constant is unexported there, so it
+// the name the client package writes. The constant is unexported there, so it
 // is mirrored here.
 const pointerFileName = "umbralink-data-dir"
 
@@ -35,12 +35,12 @@ var fileOwnedByUser = platform.UserOwned
 //
 // The chain is verified link by link:
 //
-//   - the default directory: it must exist and be ours; a foreign default
+//   - the default directory: it must exist and be ours. A foreign default
 //     location has no safe fallback, so the app refuses to start;
 //   - the pointer file, when present: a foreign pointer is planted and is
 //     ignored (the default directory is used) with a warning;
 //   - the resolved directory, when the pointer points elsewhere: a foreign
-//     target is ignored (the default directory is used) with a warning; a
+//     target is ignored (the default directory is used) with a warning. A
 //     not-yet-created target is accepted (the stores create it at first
 //     save).
 //
@@ -71,7 +71,7 @@ func trustedDataDir(l *log.Logger, baseDir, dataDir string) (string, error) {
 		}
 
 		if !owned {
-			l.Printf("the data directory pointer %s is not owned by the current user; ignoring it and using the default location %s",
+			l.Printf("the data directory pointer %s is not owned by the current user. Ignoring it and using the default location %s",
 				pointer, baseDir)
 
 			return baseDir, nil
@@ -87,14 +87,14 @@ func trustedDataDir(l *log.Logger, baseDir, dataDir string) (string, error) {
 			}
 
 			if !owned {
-				l.Printf("the data directory %s is not owned by the current user; ignoring the pointer and using the default location %s",
+				l.Printf("the data directory %s is not owned by the current user. Ignoring the pointer and using the default location %s",
 					dataDir, baseDir)
 
 				return baseDir, nil
 			}
 
 			if err := checkDirPermissions(dataDir); err != nil {
-				l.Printf("the data directory %s has unsafe permissions (%v); ignoring the pointer and using the default location %s",
+				l.Printf("the data directory %s has unsafe permissions (%v). Ignoring the pointer and using the default location %s",
 					dataDir, err, baseDir)
 
 				return baseDir, nil

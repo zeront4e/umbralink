@@ -107,7 +107,7 @@ func TestWebUIJoinRequestApprove(t *testing.T) {
 
 	s := newWebUITestServer(t, dir, Options{})
 
-	// Record a request; it must show up in the list with its key id.
+	// Record a request. It must show up in the list with its key id.
 	kp, auth := recordJoinRequest(t, s, "alice")
 
 	fp := security.PublicKeyFingerprint(kp.PublicKey)

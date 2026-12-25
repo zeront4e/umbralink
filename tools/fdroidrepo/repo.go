@@ -35,7 +35,7 @@ type AddOptions struct {
 }
 
 // Add adds or updates an APK in the repository directory at opts.RepoDir.
-// The directory is created when missing; an existing index-v2.json is read so
+// The directory is created when missing. An existing index-v2.json is read so
 // earlier versions are preserved (subject to opts.Keep).
 func Add(opts AddOptions) error {
 	out := opts.Out
@@ -295,7 +295,7 @@ func loadRepoState(repoDir, pkg string) (repoState, error) {
 
 	for name := range idx.Packages {
 		if name != pkg {
-			return state, fmt.Errorf("%s: repository directory already contains package %q; one repository directory hosts a single app (use a separate --repo-dir)", path, name)
+			return state, fmt.Errorf("%s: repository directory already contains package %q. One repository directory hosts a single app (use a separate --repo-dir)", path, name)
 		}
 	}
 
@@ -307,7 +307,7 @@ func loadRepoState(repoDir, pkg string) (repoState, error) {
 		}
 	}
 
-	// The entry timestamp is what the client compares against; make sure a
+	// The entry timestamp is what the client compares against. Make sure a
 	// newer index never gets a timestamp lower than a previous entry.
 	if entryData, err := os.ReadFile(filepath.Join(repoDir, "entry.json")); err == nil {
 		var entry entryJSON

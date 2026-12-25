@@ -28,7 +28,7 @@ func runClient(args []string) {
 }
 
 // runGUIClient builds and runs the Fyne GUI client. It blocks until the window
-// is closed. The GUI owns the identity, server list, and service stores; the
+// is closed. The GUI owns the identity, server list, and service stores. The
 // command-line options seed the optional auto-connect target and unlock the
 // identity non-interactively (-password / UMBRALINK_PASSWORD).
 func runGUIClient(f clientFlags) error {

@@ -63,7 +63,7 @@ func cloneSettings(s Settings) Settings {
 }
 
 // Shower is the notification delivery interface (satisfied by
-// *notify.Notifier; tests use a fake).
+// *notify.Notifier. Tests use a fake).
 type Shower interface {
 	Show(notify.Request) error
 }
@@ -167,7 +167,7 @@ func (m *Manager) Handle(n protocol.ServiceNotification) {
 		} else if small, downErr := config.DownscalePNG(data, notify.MaxIconBytes); downErr == nil &&
 			notify.ValidateIconPNG(small) == nil {
 			// Service icons can be larger than the OS notification icon
-			// limit; downscale a valid PNG rather than dropping the icon.
+			// limit. Downscale a valid PNG rather than dropping the icon.
 			iconPNG = small
 		} else {
 			m.logger.Printf("service notification from %s: ignoring invalid service icon: %v", key, vErr)

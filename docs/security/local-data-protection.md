@@ -12,7 +12,7 @@ Default location: `client.BaseDir()` = platform config root + `umbralink`
 (`~/.config/umbralink` on Linux, `%AppData%\umbralink` on Windows,
 `/data/data/io.umbralink/files/umbralink` on Android via
 `store_root_android.go`). It can be relocated through the
-`umbralink-data-dir` pointer file; `client.DataDir()` resolves it.
+`umbralink-data-dir` pointer file. `client.DataDir()` resolves it.
 
 Files (all written atomically via temp file + rename, mode `0600`, parent
 directories `0700`):
@@ -36,8 +36,8 @@ GUI `trustedDataDir` in `internal/ui/datadir.go`.
 
 * The default directory (if it exists) must be a directory owned by the
   current user and not group/other-writable.
-* The `umbralink-data-dir` pointer file must be owned by the current user;
-  a planted/foreign pointer is ignored.
+* The `umbralink-data-dir` pointer file must be owned by the current user.
+  A planted/foreign pointer is ignored.
 * A non-default target directory (if it exists) must also be owned by the
   current user and not group/other-writable. Otherwise the pointer is ignored.
 * The GUI creates the base directory `0700` before reading the pointer and
@@ -54,7 +54,7 @@ Source: `internal/security/identity.go` (`EncryptedKey`, `EncryptPrivateKey`,
    requires a non-empty passphrase.
 2. `EncryptPrivateKey` generates a random 16-byte salt and 12-byte nonce.
 3. scrypt derives a 32-byte key with `N=2^17, r=8, p=1` for current files
-   (`keyBlobVersion = 3`); legacy files v1/v2 keep their own parameters
+   (`keyBlobVersion = 3`). Legacy files v1/v2 keep their own parameters
    (`N=2^15` for v1, `N=2^17` for v2).
 4. AES-256-GCM seals the 64-byte composite private seed with AAD =
    `PKVPKEY1`/`PKVPKEY2`/`PKVPKEY3` magic for the blob version (preventing
@@ -68,7 +68,7 @@ Source: `internal/security/identity.go` (`EncryptedKey`, `EncryptPrivateKey`,
      stored public key token (tamper/corruption detection),
    * returns the in-memory identity (`Name`, `CreatedAt`, `PrivKey`, `PubKey`).
 7. `Client` keeps the unlocked identity in memory for the process lifetime so
-   reconnects do not re-prompt. CLI `-password` is discouraged/warned;
+   reconnects do not re-prompt. CLI `-password` is discouraged/warned.
    `-password-stdin`/`UMBRALINK_PASSWORD`/prompt are available. On Android a
    native keychain path can hold the passphrase where available.
 
@@ -88,7 +88,7 @@ Source: `internal/client/trust.go`.
 * Load validates every record (non-empty fields, parseable canonical key,
   fingerprint matches key), and caps new entries. Corrupt stores fail closed
   (client refuses to connect with `trustErr`).
-* `Verify` pins the exact key the user compared; `Forget` removes it. Both bump
+* `Verify` pins the exact key the user compared. `Forget` removes it. Both bump
   the store `Epoch` used to reject stale in-flight pairings.
 * Server scope is canonicalized to host:port (lowercase, canonical IP, trailing
   dot stripped, default port 8443) so a pin applies to equivalent spellings.
@@ -120,10 +120,10 @@ Source: `internal/client/trust.go`.
 ## Android and desktop platform posture
 
 * `cmd/umbralink/AndroidManifest.xml`: `android:allowBackup="false"` and
-  `android:usesCleartextTraffic="false"`; exported internal activities/service/
+  `android:usesCleartextTraffic="false"`. Exported internal activities/service/
   receiver are protected by the signature-level
   `io.umbralink.permission.INTERNAL`; `NotificationContentProvider` is
-  read-only and hash-path validated; `ShortcutLaunchActivity` validates IDs/
+  read-only and hash-path validated. `ShortcutLaunchActivity` validates IDs/
   paths.
 * Data lives in app-private storage via `keepalive.AppDataDir()` (no `$HOME`
   on Android). Scratch files use `platform.TempDir()` (app cache), not `/tmp`.
@@ -131,7 +131,7 @@ Source: `internal/client/trust.go`.
   fallback), not a shared world-writable path.
 * Secrets are kept out of version control: `.gitignore` excludes
   `*.key/*.crt/*.pk8/*.pem/*.b64/*.der`, `/android-signing/`,
-  `/fdroid-repo-signing/`, local data dirs; `.dockerignore` excludes the same
+  `/fdroid-repo-signing/`, local data dirs. `.dockerignore` excludes the same
   from Docker build contexts.
 * Docker `server-entrypoint.sh` hashes the generated password without a
   trailing newline (`printf '%s'`), writes the plaintext once to

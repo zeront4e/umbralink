@@ -178,7 +178,7 @@ func (a *App) refreshIdentityTab() {
 
 // showCreateKeypairDialog asks for a name and passphrase, generates a fresh
 // keypair, stores it (and remembers the passphrase natively, best effort).
-// Create stays disabled until both fields are valid. UI thread; cb runs
+// Create stays disabled until both fields are valid. UI thread. Cb runs
 // asynchronously with the error (nil on success).
 func (a *App) showCreateKeypairDialog(cb func(err error)) {
 	nameEntry := widget.NewEntry()

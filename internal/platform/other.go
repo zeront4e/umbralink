@@ -34,7 +34,7 @@ func IsAndroid() bool {
 
 // TempDir returns a directory the app can reliably write scratch files to.
 // The portable implementation is the OS temp directory (writable on
-// desktop; on Android the app uses its private storage instead).
+// desktop. On Android the app uses its private storage instead).
 func TempDir() string { return os.TempDir() }
 
 // NativeAuthAvailable reports whether native device authentication (e.g.

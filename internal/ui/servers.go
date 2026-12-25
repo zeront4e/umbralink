@@ -96,7 +96,7 @@ func (a *App) buildServersTab() {
 	}
 
 	// The tab content only carries the theme padding, so the cards would run
-	// nearly edge-to-edge; fixed side insets give them visible margin.
+	// nearly edge-to-edge. Fixed side insets give them visible margin.
 	a.serversTab = container.NewBorder(header, nil, sideSpacer(12), sideSpacer(12),
 		container.NewPadded(a.serversList))
 }
@@ -138,7 +138,7 @@ type serverRow struct {
 	del     *widget.Button
 	content *fyne.Container
 	// inset is the card's content inset as created (applied on all four
-	// sides of the card's border layout, see newServerRow; the compact/wide
+	// sides of the card's border layout, see newServerRow. The compact/wide
 	// inset can change later, but this row keeps the one it was built
 	// with) and actions the state + button box. applyServerRow needs both
 	// to measure the row's required height.
@@ -233,7 +233,7 @@ func newServerRow(inset, actionsPad float32) *serverRow {
 	// name and the address each span the card's full width - neither sits in
 	// the column between the icon and the buttons. A name or an address is
 	// one or more unbroken tokens, so squeezing them into that narrow column
-	// broke them mid-word every few characters on a phone; full width keeps a
+	// broke them mid-word every few characters on a phone. Full width keeps a
 	// normal one on a single line and a long one wrapping only at the card
 	// edge.
 	top := container.NewBorder(nil, nil, icon,
@@ -288,8 +288,8 @@ func (a *App) cardNeutrals() (fill, border, shadow color.NRGBA) {
 }
 
 // applyServerRow renders one entry into the row and sets the action-button
-// states. connected means this entry is the active session; anyConn means a
-// session to some entry is active or being established; reconnecting means
+// states. connected means this entry is the active session. AnyConn means a
+// session to some entry is active or being established. Reconnecting means
 // the active session was lost and is being re-established. UI thread.
 func (a *App) applyServerRow(r *serverRow, e client.ServerEntry, id int, connected, anyConn, reconnecting bool) {
 	fill, border, shadow := a.cardNeutrals()
@@ -531,7 +531,7 @@ func (a *App) showServerDialog(entry *client.ServerEntry) {
 		return
 	}
 
-	// The mode buttons close the picker before opening the form; the
+	// The mode buttons close the picker before opening the form. The
 	// variable is assigned after the buttons exist, but a tap can only
 	// happen once the picker is shown, by which point it is set.
 	var picker *dialog.CustomDialog
@@ -922,7 +922,7 @@ func (a *App) showQRImportDialog() {
 					return
 				}
 
-				// The capture is a scratch file; remove it once decoded.
+				// The capture is a scratch file. Remove it once decoded.
 				defer os.Remove(path)
 
 				text, err := decodeQRImageFile(path)
@@ -953,7 +953,7 @@ func (a *App) showQRImportDialog() {
 	}
 
 	// Compact (phone) width: stack the buttons so the row cannot overflow
-	// the dialog; otherwise the usual single row.
+	// the dialog. Otherwise the usual single row.
 	buttons := container.NewHBox(useText, useFile)
 
 	if a.compact {
@@ -1003,7 +1003,7 @@ func (a *App) importQRPayload(text string) {
 // untrusted input and its pin becomes the entry's trust anchor - the pin is
 // what authenticates the server at connect time - so both must be well
 // formed before the entry is accepted into the saved list. The fields are
-// trimmed first (the manual form trims on save; untrimmed QR values would be
+// trimmed first (the manual form trims on save. Untrimmed QR values would be
 // stored and fail to compare at connect time).
 func validateQRServer(e *client.ServerEntry) error {
 	e.Host = strings.TrimSpace(e.Host)

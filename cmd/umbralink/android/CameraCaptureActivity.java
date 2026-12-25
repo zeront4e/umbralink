@@ -36,7 +36,7 @@ import java.io.OutputStream;
  *
  * Flow: onCreate reads the "output" extra (the destination file path) -
  * validating the caller (only the app's own uid) and the path (must resolve
- * inside the app's private files/cache dir; see isInsideAppStorage) - creates
+ * inside the app's private files/cache dir. See isInsideAppStorage) - creates
  * a MediaStore item the camera can use as EXTRA_OUTPUT, and launches the system
  * camera. onActivityResult receives the image (from the result Uri, the
  * EXTRA_OUTPUT Uri, or the MediaStore item, in that order) and writes the JPEG
@@ -77,7 +77,7 @@ public class CameraCaptureActivity extends Activity {
         // captured JPEG is written to with the app's own uid, so a foreign
         // app could start it with a crafted path and overwrite the app's own
         // data files. Only the app itself (whose C bridge runs under the
-        // app's own uid) may use it; any other caller - including the shell
+        // app's own uid) may use it. Any other caller - including the shell
         // uid used by `am start` from adb - is refused outright, without
         // writing the image or the done marker (the native side then degrades
         // to its capture timeout, which is the designed backstop).
@@ -95,7 +95,7 @@ public class CameraCaptureActivity extends Activity {
         Log.i(TAG, "trampoline onCreate output=" + requested);
 
         if (requested == null) {
-            Log.e(TAG, "no output extra; finishing");
+            Log.e(TAG, "no output extra. Finishing");
 
             finish();
 

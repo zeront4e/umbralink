@@ -26,7 +26,7 @@
 //     service's start element, and
 //  4. rewrites the chunk sizes and the file.
 //
-// Only the AndroidManifest.xml entry is rewritten; every other entry, its
+// Only the AndroidManifest.xml entry is rewritten. Every other entry, its
 // order, and its compression method are preserved so the subsequent
 // zipalign + apksigner passes can finalize the APK.
 //
@@ -148,7 +148,7 @@ func main() {
 		// Drop the original extra field: the source APK packs 4-byte
 		// alignment padding in it as raw zero bytes, which does not round-trip
 		// through the zip writer. Alignment is re-established by the
-		// subsequent zipalign pass; only the stored/deflate method is
+		// subsequent zipalign pass. Only the stored/deflate method is
 		// preserved (the .so and .dex must stay uncompressed).
 		hdr.Extra = nil
 		w, err := zw.CreateHeader(&hdr)
@@ -453,7 +453,7 @@ func patchManifest(m []byte, verbose bool) ([]byte, string, error) {
 			return nil, "", fmt.Errorf("truncated chunk header at offset %d", p)
 		}
 		typ, csz := int(u16(m, p)), int(u32(m, p+4))
-		// A chunk must at least carry its own header; a smaller size would
+		// A chunk must at least carry its own header. A smaller size would
 		// not advance the walk (infinite loop) on a corrupt file.
 		if csz < 8 {
 			return nil, "", fmt.Errorf("chunk at offset %d has invalid size %d", p, csz)

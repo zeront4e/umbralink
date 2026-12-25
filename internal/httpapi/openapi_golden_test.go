@@ -9,7 +9,7 @@ import (
 )
 
 // TestOpenAPIGolden forces every change to the public v1 contract to be
-// deliberate. Additive changes still update this file; anything removed or
+// deliberate. Additive changes still update this file. Anything removed or
 // retyped must be treated as a breaking change (see docs/HTTP-API.md).
 func TestOpenAPIGolden(t *testing.T) {
 	reg := NewRegistry()

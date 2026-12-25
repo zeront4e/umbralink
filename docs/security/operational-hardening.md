@@ -30,18 +30,18 @@ see the other files in this directory.
 ## Input and configuration validation
 
 * Strict YAML (`KnownFields(true)`), second-document rejection. Durations range
-  checked; names `^[a-z0-9][a-z0-9-]{0,62}$`.
+  checked. Names `^[a-z0-9][a-z0-9-]{0,62}$`.
 * Loopback/subnet validation: subnet inside `127.0.0.0/8`, at most /30, no host
   bits, not overlapping `127.0.0.0/24` or `127.0.1.0/24`; local IPs canonical
   IPv4 inside subnet, not network/broadcast. Unique IPs and unique composite
-  public keys; `created-at` required. TLS/ACME fields mutually exclusive and
+  public keys. `created-at` required. TLS/ACME fields mutually exclusive and
   cert/key paired. Access list names must exist. Listen-address specific
   unicast. Join token 16–24 chars when set.
 * Dynamic announcements: names/ports/descriptions/icon budgets validated before
   storage or broadcast. Configured service ports stay authoritative.
 * Notification click URLs: scheme blocklist shared with shortcuts
   (`javascript`, `data`, `file`, `vbscript`, `intent`, `ms-msdt`, `search-ms`,
-  `shell`, `content`, `android-app`); length/controls checked at config load,
+  `shell`, `content`, `android-app`). Length/controls checked at config load,
   notification display and reopen.
 * Icons/sounds decoded with header dimension/size guards before full decode.
 * HTTP API strict JSON, 1 MiB body limit, content-type check, action registry
@@ -52,17 +52,17 @@ see the other files in this directory.
 
 * `go.mod`: Go `1.27.5`; `golang.org/x/image v0.49.0`, `x/net v0.65.0`,
   `x/crypto v0.61.0`, `x/text v0.45.0`, `x/sys v0.51.0`, `x/term v0.49.0`,
-  test-only `go-jose v4.1.9`. `govulncheck ./...` reports no vulnerabilities;
+  test-only `go-jose v4.1.9`. `govulncheck ./...` reports no vulnerabilities.
   `go mod verify` passes.
-* Web UI: Preact `10.29.8`, Vitest `5.1.2`, jsdom `31.3.0`, esbuild `0.28.2`;
-  committed `dist/` rebuilt from `src/`; `npm test` and `npm audit` clean.
-* Docker: build stage `golang:1.27.5-alpine3.24@sha256:...`; runtime
-  `alpine:3.24@sha256:...`; no secrets copied:
+* Web UI: Preact `10.29.8`, Vitest `5.1.2`, jsdom `31.3.0`, esbuild `0.28.2`.
+  Committed `dist/` rebuilt from `src/`; `npm test` and `npm audit` clean.
+* Docker: build stage `golang:1.27.5-alpine3.24@sha256:...`. Runtime
+  `alpine:3.24@sha256:...`. No secrets copied:
   `.dockerignore` excludes `/android-signing/`, `/fdroid-repo-signing/`,
   `*.pk8`, `*.pem`, `*.b64`, `*.der` and local data/env dirs. Entrypoint drops
   privileges to `UMBRALINK_UID:GID`, writes the first-boot web UI password to a
   `0600` file, hashes without newline, and does not log the join token.
-* Release workflow: pinned GitHub Actions by full SHA; `go vet` + `go test`
+* Release workflow: pinned GitHub Actions by full SHA. `go vet` + `go test`
   blocking. Artifact upload fails if missing. Android signing keys from
   actions secrets with `set +x`, 0700/0600 temp, cleanup. APK re-signed +
   F-Droid index signed. Cosign bundles for release assets.

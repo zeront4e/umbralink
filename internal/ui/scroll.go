@@ -48,7 +48,7 @@ func (t *shadowlessTheme) Size(name fyne.ThemeSizeName) float32 {
 
 // shadowlessScroll wraps content so Fyne's built-in edge scrim (see
 // shadowlessTheme) resolves to transparent. The wrapper is what the layout
-// embeds; anything that needs the inner scroll or content itself
+// embeds. Anything that needs the inner scroll or content itself
 // (fitDialogToCanvas sizes a modal from its MinSize) keeps the original
 // handle. content is normally a *container.Scroll but is a fyne.CanvasObject
 // so callers can first wrap the scroll in another widget (e.g. a width cap).
@@ -183,7 +183,7 @@ func (l *wrapStackLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	}
 
 	// The parent gave us a height measured at another width. Resize to the
-	// height the children need at this width; the nested Layout pass sees
+	// height the children need at this width. The nested Layout pass sees
 	// size.Height == y and returns without recursing.
 	l.laying = true
 	l.parent.Resize(fyne.NewSize(size.Width, y))

@@ -48,7 +48,7 @@ directory automatically.
 ## Quick start (any app)
 
 1. **Create a repository signing key** (once. The key signs the index, not the
-   APK; keep it secret, e.g. in CI secrets):
+   APK. Keep it secret, e.g. in CI secrets):
 
    ```sh
    scripts/setup-key.sh --out ./fdroid-repo-signing
@@ -258,7 +258,7 @@ in place across releases.
 * The index JARs are zip archives with a single JSON entry, signed by
   `apksigner` with `--v1-signing-enabled true --v2-signing-enabled false
   --v3-signing-enabled false --v4-signing-enabled false --min-sdk-version 23
-  --max-sdk-version 24` (SHA-256 digests; the client rejects MD5/SHA-1
+  --max-sdk-version 24` (SHA-256 digests. The client rejects MD5/SHA-1
   manifests in index-v2).
 
 ## Verifying a generated repository
@@ -288,11 +288,11 @@ client.
 
 * One app (package) per repository directory.
 * Only the JSON fields the tool knows are preserved from an existing
-  `index-v2.json`; the directory should be managed by `fdroidrepo` (not mixed
+  `index-v2.json`. The directory should be managed by `fdroidrepo` (not mixed
   with an `fdroidserver`-generated repo in the same directory).
 * No incremental `diff/` files in index-v2 (the full index is small and is
-  downloaded each update). No `archive` repository; no screenshots/feature
-  graphics; one locale (`en-US`).
+  downloaded each update). No `archive` repository. No screenshots/feature
+  graphics. One locale (`en-US`).
 * ABI is not restricted by the tool - it indexes whatever APK you give it
   (the `nativecode` field reflects the APK). An APK that only contains
   `arm64-v8a` native libraries is shown as such by the client.

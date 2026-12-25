@@ -21,7 +21,7 @@ func (a *App) buildHTTPAPISection() {
 
 	stackAdd(a.settingsBody, sectionLabel("HTTP API"))
 
-	stackAdd(a.settingsBody, wrappingLabel("Expose typed actions to software on this host. Off by default. Every action requires an access token sent as a Bearer token; tokens are created here and never shown again."))
+	stackAdd(a.settingsBody, wrappingLabel("Expose typed actions to software on this host. Off by default. Every action requires an access token sent as a Bearer token. Tokens are created here and never shown again."))
 
 	if a.httpAPI == nil {
 		msg := "HTTP API state is unavailable."
@@ -169,7 +169,7 @@ func (a *App) buildHTTPAPISection() {
 	}
 
 	if !st.Settings.Enabled && st.ListenError != "" {
-		stackAdd(a.settingsBody, wrappingLabel("The API remains off; the last bind error is shown above."))
+		stackAdd(a.settingsBody, wrappingLabel("The API remains off. The last bind error is shown above."))
 	}
 
 	stackAdd(a.settingsBody, wrappingLabel("These settings belong only to this client process. The server has its own HTTP API, configured in the server web UI. If both run on this host, give them different ports."))
@@ -184,7 +184,7 @@ func (a *App) buildHTTPAPISection() {
 	tokens := mgr.Tokens()
 
 	if len(tokens) == 0 {
-		stackAdd(a.settingsBody, wrappingLabel("No access tokens yet. Create one before enabling the API; without tokens every request is rejected."))
+		stackAdd(a.settingsBody, wrappingLabel("No access tokens yet. Create one before enabling the API. Without tokens every request is rejected."))
 	}
 
 	for _, tok := range tokens {
@@ -345,7 +345,7 @@ func (a *App) confirmHTTPAPIRevoke(tok httpapi.TokenInfo) {
 	}
 
 	dialog.NewConfirm("Revoke access token",
-		fmt.Sprintf("Revoke \"%s\" (ID %s)?\n\nRequests using this token will fail immediately. This cannot be undone; create a new token instead.", tok.Label, tok.ID),
+		fmt.Sprintf("Revoke \"%s\" (ID %s)?\n\nRequests using this token will fail immediately. This cannot be undone. Create a new token instead.", tok.Label, tok.ID),
 		func(ok bool) {
 			if !ok {
 				return

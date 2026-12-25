@@ -56,7 +56,7 @@ func (a *App) updateOrientationGate(size fyne.Size) {
 			a.orientationGateBG.FillColor = theme.Current().Color(theme.ColorNameBackground, a.fyneApp.Settings().ThemeVariant())
 			a.orientationGateBG.Refresh()
 		}
-		// A hidden stack child is not laid out on rotation; give the gate the
+		// A hidden stack child is not laid out on rotation. Give the gate the
 		// new canvas size explicitly so it covers the whole screen (including
 		// the strip below the old content height).
 		a.orientationGate.Move(fyne.NewPos(0, 0))

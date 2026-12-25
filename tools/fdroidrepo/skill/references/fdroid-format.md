@@ -10,7 +10,7 @@ This is the background for what `fdroidrepo` generates.
 
 `RepoUriGetter.getUri`:
 
-- `fdroidrepos://…` → `https://…`, `fdroidrepo://…` → `http://…`; no scheme →
+- `fdroidrepos://…` → `https://…`, `fdroidrepo://…` → `http://…`. No scheme →
   `https://`.
 - If the path does not end in `repo`, `archive` or `fdroid` (and is not
   `…/fdroid/repo` / `…/fdroid/archive`), it appends `/fdroid` + `/repo`.
@@ -68,8 +68,8 @@ Fetch order:
    `file.sha256` + `file.size` and the APK's signing certificate against
    `manifest.signer.sha256`.
 
-Shape produced (fields the client's kotlinx.serialization models require;
-unknown fields are ignored, missing optional fields take defaults):
+Shape produced (fields the client's kotlinx.serialization models require.
+Unknown fields are ignored, missing optional fields take defaults):
 
 ```json
 {
@@ -128,16 +128,16 @@ unknown fields are ignored, missing optional fields take defaults):
   `openssl x509 -outform DER | sha256sum` gives for the cert file.
 - `preferredSigner` (optional) pins the expected app signer for updates.
 - `metadata.added` and `lastUpdated` are required longs (unix ms).
-- `manifest.versionName` and `versionCode` are required; `usesSdk` optional.
+- `manifest.versionName` and `versionCode` are required. `usesSdk` optional.
 - Icons: `repo.icon` and `metadata.icon` are locale maps to
-  `{"name", "sha256", "size"}` (file entries); `metadata.icon` optional.
+  `{"name", "sha256", "size"}` (file entries). `metadata.icon` optional.
 
 ## index-v1 (legacy fallback)
 
 `index-v1.jar` is a signed JAR containing `index-v1.json`. Client verification
 is the same JAR signature check, but the only allowed manifest digest
 attributes are `SHA1-Digest` and `SHA-256-Digest` (so sign with SHA-256 or
-SHA-1; `apksigner --min-sdk-version 23` picks SHA-256).
+SHA-1. `apksigner --min-sdk-version 23` picks SHA-256).
 
 ```json
 {
@@ -188,7 +188,7 @@ SHA-1; `apksigner --min-sdk-version 23` picks SHA-256).
 Notes:
 
 - `repo.icon` and `app.icon` are file **names** inside `icons/`.
-- `suggestedVersionCode` is a **string** in v1; `versionCode` is a number.
+- `suggestedVersionCode` is a **string** in v1. `versionCode` is a number.
 - `uses-permission` entries are `[name, maxSdkVersion]` arrays (max may be
   `null`). `uses-permission-sdk-23` is the API-23-specific list.
 - `packages.<id>` is a list, newest (highest versionCode) first.
@@ -211,8 +211,8 @@ a zip containing the JSON file at its root (no directory). After signing it has
 `META-INF/MANIFEST.MF`, `META-INF/<name>.SF`, `META-INF/<name>.RSA` (or `.EC`)
 and per-entry `SHA-256-Digest` attributes.
 
-`apksigner verify` cannot verify plain JARs (it wants an AndroidManifest.xml);
-use `jarsigner -verify` locally to sanity-check the signature.
+`apksigner verify` cannot verify plain JARs (it wants an AndroidManifest.xml).
+Use `jarsigner -verify` locally to sanity-check the signature.
 
 ## Key sizes / fingerprint
 
@@ -230,17 +230,17 @@ use `jarsigner -verify` locally to sanity-check the signature.
   environment `github-pages`; `concurrency: group: pages`; steps
   `actions/configure-pages` → `actions/upload-pages-artifact` (path = site dir,
   e.g. `fdroid-site` containing `fdroid/repo/…`) → `actions/deploy-pages`.
-- Site URL: `https://<owner>.github.io/<project>/` (for project sites);
-  repo URL: `https://<owner>.github.io/<project>/fdroid/repo`.
+- Site URL: `https://<owner>.github.io/<project>/` (for project sites).
+  Repo URL: `https://<owner>.github.io/<project>/fdroid/repo`.
 - Pages serves static files as-is for Actions deployments (no Jekyll). For
   Pages from a branch, add `.nojekyll` at the site root.
 
 ## Other things worth knowing
 
 - The F-Droid client only allows repositories over HTTPS (or localhost) for
-  remote hosts; `http://` is offered for local/onion addresses.
-- A repository can list multiple packages; `fdroidrepo` intentionally handles
+  remote hosts. `http://` is offered for local/onion addresses.
+- A repository can list multiple packages. `fdroidrepo` intentionally handles
   one package per repository directory.
 - `fdroidserver`-generated repos also contain `diff/`, `archive/`, website
-  files and v0 `index.jar`/`index.xml`; none of these are needed by current
+  files and v0 `index.jar`/`index.xml`. None of these are needed by current
   clients. index-v1 is only a fallback for old clients.

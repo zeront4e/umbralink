@@ -403,7 +403,7 @@ func TestLogTabCompactControlsStackAboveTheLog(t *testing.T) {
 
 	selectLogTab(a)
 
-	// The holder must actually be laid out at its (now taller) minimum; the
+	// The holder must actually be laid out at its (now taller) minimum. The
 	// broken layout left it at the wide single-row height.
 	if got, want := a.logControlsHolder.Size().Height, a.logControlsHolder.MinSize().Height; got < want-1 {
 		t.Errorf("controls holder laid out at height %v, want %v (the controls are not positioned and overlap the log)", got, want)

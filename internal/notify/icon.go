@@ -69,7 +69,7 @@ func validateIcon(data []byte) ([]byte, error) {
 // Android's status-bar small notification icon. Transparent icons use their
 // alpha channel directly. Opaque icons are keyed against their border
 // background colour so a logo on a solid background still becomes a proper
-// silhouette; when that is not possible (uniform/complex image) the built-in
+// silhouette. When that is not possible (uniform/complex image) the built-in
 // bell silhouette is used instead of a solid white block.
 func silhouettePNG(data []byte) ([]byte, error) {
 	img, err := png.Decode(bytes.NewReader(data))

@@ -81,8 +81,8 @@ contains no secret.
 
 Everything the user owns for umbralink ends up in one directory -
 `~/.config/umbralink/` (the script installs itself there as `setup.sh`,
-next to `identity.json`, `service.env`, `settings.json`, `umbralink.log`);
-the only files outside it are the binary (`~/.local/bin/umbralink`) and the
+next to `identity.json`, `service.env`, `settings.json`, `umbralink.log`).
+The only files outside it are the binary (`~/.local/bin/umbralink`) and the
 unit (`~/.config/systemd/user/umbralink.service`, where the user manager
 requires it). The unit runs the client with `-identity` pointing at the
 managed identity file and uses the `%h` home specifier, so it stays correct

@@ -41,7 +41,7 @@
             "type": "string"
           },
           "services": {
-            "description": "Services of the client when it is connected; empty otherwise.",
+            "description": "Services of the client when it is connected. Empty otherwise.",
             "items": {
               "$ref": "#/components/schemas/Service"
             },
@@ -156,7 +156,7 @@
             "type": "string"
           },
           "localIp": {
-            "description": "Loopback address this client can dial to reach the peer; absent on server snapshots.",
+            "description": "Loopback address this client can dial to reach the peer. Absent on server snapshots.",
             "type": "string"
           },
           "name": {
@@ -201,7 +201,7 @@
             "type": "string"
           },
           "type": {
-            "description": "Problem type URI; about:blank when no more specific type is defined.",
+            "description": "Problem type URI. About:blank when no more specific type is defined.",
             "type": "string"
           }
         },
@@ -365,7 +365,7 @@
   "paths": {
     "/api/v1/actions/get-status": {
       "post": {
-        "description": "Returns the instance role and version, plus role-specific data: a client lists its saved servers, current connection and reachable peers with their services; a server lists its configured clients, connected clients and its own services. Obtain an access token from the instance UI (client Settings or the server web UI) and send it as Authorization: Bearer \u003ctoken\u003e. Read-only: calling this action does not count as tunnel activity.",
+        "description": "Returns the instance role and version, plus role-specific data: a client lists its saved servers, current connection and reachable peers with their services. A server lists its configured clients, connected clients and its own services. Obtain an access token from the instance UI (client Settings or the server web UI) and send it as Authorization: Bearer \u003ctoken\u003e. Read-only: calling this action does not count as tunnel activity.",
         "operationId": "get-status",
         "responses": {
           "200": {

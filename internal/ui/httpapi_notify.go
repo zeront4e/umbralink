@@ -23,7 +23,7 @@ func (a *App) registerSendServiceNotificationAction(reg *httpapi.Registry) {
 		Summary: "Broadcast a notification for one of this client's services to other clients that can access it.",
 		Notes: "Requires a Bearer access token from this client's Settings HTTP API section. The service must be provided by " +
 			"this client (configured for it on the server or announced from its My services). The server rate-limits delivery " +
-			"to clients whose access rules allow the service; optionalClientRestriction narrows recipients to the named clients " +
+			"to clients whose access rules allow the service. OptionalClientRestriction narrows recipients to the named clients " +
 			"(each must still have access). The notification title is the service name, the icon is the service icon, and the " +
 			"sound is the service sound (if set in the server UI) unless a receiving client overrides it locally. Receiving " +
 			"clients can mute per service and enforce a local notification rate limit. Broadcasting does not count as tunnel activity.",

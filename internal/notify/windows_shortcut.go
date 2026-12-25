@@ -163,14 +163,14 @@ func startMenuProgramsDir() string {
 }
 
 func createShortcut(path, exe string) error {
-	// COM apartment state and interface pointers are thread-affine; keep
+	// COM apartment state and interface pointers are thread-affine. Keep
 	// this goroutine on one OS thread for the whole shortcut creation.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil {
 		// RPC_E_CHANGED_MODE means COM was already initialized with another
-		// model; that is fine as long as it succeeded, not failed.
+		// model. That is fine as long as it succeeded, not failed.
 		const (
 			rpcChangedMode = 0x80010106
 			sFalse         = 1

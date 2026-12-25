@@ -40,7 +40,7 @@ type acmeManager struct {
 // in-place renewal takes effect without a restart.
 //
 // The cache's required GetConfigForCert callback must return a config
-// associated with the same cache; the chicken-and-egg is solved by a closure
+// associated with the same cache. The chicken-and-egg is solved by a closure
 // over the (initially nil) *Config pointer that is assigned once the config
 // exists. The background maintenance loop only acts on certificates already
 // in the cache, and the cache is empty until ManageSync runs, so the pointer
@@ -57,7 +57,7 @@ func newACMEManager(domain, email, storagePath string, httpPort int) (*acmeManag
 	m.cfg = certmagic.New(m.cache, certmagic.Config{
 		Storage: &certmagic.FileStorage{Path: storagePath},
 		// Without these, a TLS handshake with an SNI that does not match the
-		// domain (e.g. dialing by IP, or no SNI) would fail; the old static
+		// domain (e.g. dialing by IP, or no SNI) would fail. The old static
 		// cert served the same certificate for any SNI.
 		DefaultServerName:  domain,
 		FallbackServerName: domain,
@@ -67,7 +67,7 @@ func newACMEManager(domain, email, storagePath string, httpPort int) (*acmeManag
 
 	iss.Email = email
 
-	// Answer the HTTP-01 challenge on httpPort; there is no long-lived
+	// Answer the HTTP-01 challenge on httpPort. There is no long-lived
 	// 443/tcp listener to satisfy TLS-ALPN-01.
 	iss.AltHTTPPort = httpPort
 

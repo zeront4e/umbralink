@@ -47,7 +47,7 @@ Source: `Client.openDataStream` / `sendDatagram` and `peerManager.ensure` in
 ## Step 2 - Mutually authenticated TLS 1.3 pairing handshake
 
 Source: `internal/e2e/pairing.go` - `PairInitiator`, `PairResponder`,
-`runPairing`; certificate verification in `internal/security/security.go` -
+`runPairing`. Certificate verification in `internal/security/security.go` -
 `GenerateIdentityCert`, `VerifyPeerCertificate`.
 
 1. Each side generates an ephemeral self-signed ML-DSA-65 identity certificate
@@ -121,7 +121,7 @@ Source: `internal/e2e/stream.go`.
    * derives per-direction keys:
      `HKDF-SHA256(secret, salt, "umbralink/e2e/stream/v1/" + DirOpener or
      DirAcceptor)`.
-   The opener writes with `DirOpener` and reads with `DirAcceptor`; the
+   The opener writes with `DirOpener` and reads with `DirAcceptor`. The
    acceptor writes with `DirAcceptor` and reads with `DirOpener`.
 3. Record format:
    * 4-byte big-endian ciphertext length,
@@ -161,7 +161,7 @@ Source: `internal/e2e/keys.go` - `SealDatagram`, `OpenDatagram`,
 
 ## Step 6 - Client-side data-plane integration
 
-Source: `internal/client/client.go`, `peer.go`, `listeners.go`; protocol header
+Source: `internal/client/client.go`, `peer.go`, `listeners.go`. Protocol header
 in `internal/protocol/protocol.go`.
 
 * **Outgoing stream (`openDataStream`):** if target is the authenticated server

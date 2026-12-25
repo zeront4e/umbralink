@@ -204,7 +204,7 @@ sudo -u umbralink /home/umbralink/.local/bin/umbralink server init \
 
 Edit `/home/umbralink/.local/state/umbralink/configuration.yml` (`server
 init` already wrote everything except the `tls:` block and the server
-name); it should then look like:
+name). It should then look like:
 
 ```yaml
 server:
@@ -660,7 +660,7 @@ sudo -u umbralink /home/umbralink/.local/bin/umbralink server client add \
 **Option B - self-serve join:** point the client at the join endpoint
 `https://vpn.example.com/umbralink/<token>` (from `server init` output / web
 UI). The client connects, signs its key, and the server records a **join
-request**; the client prints `awaiting admin approval: key-id XXX` and exits.
+request**. The client prints `awaiting admin approval: key-id XXX` and exits.
 Approve it in the web UI (it keeps the claimed name + key and auto-assigns
 the next free local IP).
 
@@ -708,8 +708,8 @@ connected, dial peers via their `127.0.42.x` loopback IPs (e.g.
    (re)start (or poll in a loop): from outside,
    `curl -v http://<public-ip>/.well-known/acme-challenge/probe` must return
    **404** (certmagic's challenge handler is up - the forward is intact).
-5. **Firewall:** `ufw status verbose` matches §8.3; `nc -vz <public-ip> 22`
-   fails; `nc -vzu <public-ip> 8443` reaches the Pi.
+5. **Firewall:** `ufw status verbose` matches §8.3. `nc -vz <public-ip> 22`
+   fails. `nc -vzu <public-ip> 8443` reaches the Pi.
 
 ---
 
@@ -723,7 +723,7 @@ connected, dial peers via their `127.0.42.x` loopback IPs (e.g.
 | Service runs but no cert ever issues and nothing shows in `journalctl` | User-unit logs may be unreadable or missing entirely (§7.2) - read the file the unit appends to: `sudo tail -f /home/umbralink/.local/state/umbralink/umbralink.log`. Every 30 s retry cycle logs its exact ACME outcome there (429 + retry-after, `served key authentication` lines while a validator is fetching, bind errors, …). The web UI's **Logs** tab shows the same recent lines (in memory) - handy when you already have the tunnel open. |
 | Log: `caching certificate: open …: permission denied` (every 30 s, issuance otherwise fine) | The certmagic cache was written **root**-owned - e.g. you ran `umbralink server` manually with `sudo` (as root, :80 binds fine without the capability, which makes a tempting one-off test). Fix ownership and restart: `sudo chown -R umbralink:umbralink /home/umbralink/.local/state/umbralink`, then `$SCTL restart umbralink`. **Prevent it:** never run the *live* config as root - do manual test runs as the service user (`sudo -u umbralink ...`). If you must test as root, point `-config` at a *different* path: the certmagic cache lives under the config file's directory (`<config dir>/certmagic`), so a separate config file isolates any root-written cache from the live state dir. |
 | `ssh -L 7243:127.0.0.1:7243` prints `channel N: open failed: connect failed: Connection refused` | The tunnel is working - nothing listens on `127.0.0.1:7243` **on the Pi**. The web UI comes up as soon as the service starts (even before the cert is issued), so "refused" means the service is not running, or the web UI is disabled / failed to bind: `systemctl --user status umbralink` + `ss -tlnp | grep 7243` on the Pi. (And check you used `-L`, not `-R` - see §6.) |
-| `bind: permission denied` on port 80 | The **running process** lacks `CAP_NET_BIND_SERVICE` (a unit that's right on paper but never `daemon-reload`ed is the classic miss). Check the live process: `grep CapEff /proc/$(pgrep -u umbralink -f 'umbralink server')/status` must show `cap_net_bind_service` (bit `0x400`). If not: let `SCTL='sudo -u umbralink XDG_RUNTIME_DIR=/run/user/$(id -u umbralink) systemctl --user'`; confirm `$SCTL cat umbralink` has `AmbientCapabilities=CAP_NET_BIND_SERVICE`, then `$SCTL daemon-reload && $SCTL restart umbralink`. **If the process already has the capability (CapEff `0x400`) and still gets EACCES**, the capability path is broken on this kernel/systemd combo (§7.2): apply the §7.4 sysctl, make sure the unit has **no** `PrivateTmp=yes` (it breaks the :80 bind on at least one kernel), and restart. |
+| `bind: permission denied` on port 80 | The **running process** lacks `CAP_NET_BIND_SERVICE` (a unit that's right on paper but never `daemon-reload`ed is the classic miss). Check the live process: `grep CapEff /proc/$(pgrep -u umbralink -f 'umbralink server')/status` must show `cap_net_bind_service` (bit `0x400`). If not: let `SCTL='sudo -u umbralink XDG_RUNTIME_DIR=/run/user/$(id -u umbralink) systemctl --user'`. Confirm `$SCTL cat umbralink` has `AmbientCapabilities=CAP_NET_BIND_SERVICE`, then `$SCTL daemon-reload && $SCTL restart umbralink`. **If the process already has the capability (CapEff `0x400`) and still gets EACCES**, the capability path is broken on this kernel/systemd combo (§7.2): apply the §7.4 sysctl, make sure the unit has **no** `PrivateTmp=yes` (it breaks the :80 bind on at least one kernel), and restart. |
 | Works on LAN, client times out over the internet | **UDP** forward 8443 missing or blocked by the router's WAN firewall; QUIC/HTTP3 needs `8443/udp`. Test with a UDP probe (e.g. https://canyouseeme.org is TCP-only - use `nc -u` / a QUIC test). Some routers cap forwarded-port ranges - raise it. |
 | `ufw` not blocking anything | It may have been enabled before the rules; `ufw status verbose` shows what's active. Re-enable after edits: `sudo ufw disable && sudo ufw enable`. |
 | `ufw` ends up `Status: inactive` - often found only after a package upgrade or reinstall | The enable state lives in the `ENABLED=yes` line of `/etc/default/ufw`, which the package's stock conffile does **not** contain. Reinstalling or upgrading the `ufw` package resets the file to stock content, and the (already boot-enabled) `ufw-init` unit then starts and silently exits without applying the firewall. Fix: `sudo ufw --force enable` - the unit stays enabled, so it survives reboots afterwards. `setup.sh` (step 11) re-establishes this state on every run. |

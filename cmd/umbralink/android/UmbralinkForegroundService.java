@@ -201,7 +201,7 @@ public class UmbralinkForegroundService extends Service {
 
             f.createNewFile();
         } catch (Throwable t) {
-            // The flag is only there to avoid re-asking; ignore failures.
+            // The flag is only there to avoid re-asking. Ignore failures.
         }
     }
 

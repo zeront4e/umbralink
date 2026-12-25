@@ -31,14 +31,14 @@ func resolveWorkDir(opt string) string {
 
 func (n *Notifier) showPlatform(p *prepared) error {
 	if err := ensureShortcut(); err != nil {
-		n.warnf("failed to create/update the Windows Start Menu shortcut with AUMID %s (%v); the toast may not appear", windowsAUMID, err)
+		n.warnf("failed to create/update the Windows Start Menu shortcut with AUMID %s (%v). The toast may not appear", windowsAUMID, err)
 	}
 
 	silent := false
 
 	if len(p.soundPCM) > 0 {
 		if err := audioReady(); err != nil {
-			n.warnf("custom notification sound could not be played (%v); falling back to the default Windows toast sound", err)
+			n.warnf("custom notification sound could not be played (%v). Falling back to the default Windows toast sound", err)
 		} else {
 			// The custom sound is played by us after the toast is shown;
 			// silence the toast so the default sound does not double up.
@@ -77,7 +77,7 @@ func (n *Notifier) showPlatform(p *prepared) error {
 	ps, err := powershellPath()
 
 	if err != nil {
-		n.warnf("notification attempted but Windows PowerShell is unavailable (%v); notifications are unsupported on this host", err)
+		n.warnf("notification attempted but Windows PowerShell is unavailable (%v). Notifications are unsupported on this host", err)
 		return fmt.Errorf("%w: %v", ErrUnsupported, err)
 	}
 

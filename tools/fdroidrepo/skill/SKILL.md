@@ -81,8 +81,8 @@ a message pointing to `setup-key.sh`.
 tools/fdroidrepo/init-metadata --apk app.apk --out app.json   # skeleton from the APK
 ```
 
-Edit `app.json` (fields: required `name`, `summary`, `description`, `license`;
-optional `packageName`, `sourceCode`, `issueTracker`, `webSite`, `categories`,
+Edit `app.json` (fields: required `name`, `summary`, `description`, `license`.
+Optional `packageName`, `sourceCode`, `issueTracker`, `webSite`, `categories`,
 `authorName`, `authorEmail`, `authorWebSite`, `donate`, `repoName`,
 `repoDescription`). Unknown fields are rejected. Provide a PNG icon.
 See `assets/metadata.example.json` in this skill or
@@ -118,7 +118,7 @@ In the job that already builds the APK (it has the Android build-tools and the
    the copied APK and `icons/<package>.png`, and self-checks the signed JARs.
 3. Upload `fdroid-site` (artifact `fdroid-repo`). Skip this for prereleases.
 4. In a `publish-fdroid` job (`needs: [build-android-job, release]`, only for
-   stable releases; `permissions: pages: write` + `id-token: write`;
+   stable releases. `permissions: pages: write` + `id-token: write`;
    `environment: github-pages`; `concurrency: group: pages`): download the
    artifact to `fdroid-site`, then `actions/configure-pages`,
    `actions/upload-pages-artifact` (path `fdroid-site`), `actions/deploy-pages`.
@@ -136,7 +136,7 @@ Add a short section under the Android/install area (template:
 2. Settings → Repositories → `+` → add the short URL
    `https://<owner>.github.io/<project>`.
 3. Compare the fingerprint shown with the repository certificate's SHA-256
-   fingerprint (from `setup-key.sh`; put the value in the README) and confirm.
+   fingerprint (from `setup-key.sh`. Put the value in the README) and confirm.
 4. Refresh, search for the app and install. Updates arrive through F-Droid on
    every stable release (prereleases are not published).
 

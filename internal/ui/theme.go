@@ -157,7 +157,7 @@ func mix(a, b color.NRGBA, wa float64) color.NRGBA {
 // prismTheme is the DDS "Prism" design system mapped onto Fyne's theme
 // interface. It is variant-independent by design: Fyne 2.8 exposes no setter
 // for the theme variant, so the mode is owned here (a.mode) and toggled by
-// the status-bar button; Color resolves the neutrals from a.mode.
+// the status-bar button. Color resolves the neutrals from a.mode.
 type prismTheme struct {
 	mode     mode
 	fallback fyne.Theme
@@ -270,7 +270,7 @@ func fontResource(path, name string) fyne.Resource {
 	data, err := fontFS.ReadFile(path)
 
 	if err != nil {
-		panic(err) // embedded file is missing at build time; never happens at runtime
+		panic(err) // embedded file is missing at build time. Never happens at runtime
 	}
 
 	return fyne.NewStaticResource(name, data)
@@ -355,7 +355,7 @@ func (t *prismTheme) Size(name fyne.ThemeSizeName) float32 {
 
 // wash is one radial accent wash of the 5-layer field (the other 4 are the
 // 150deg linear base). Geometry per dds-tokens.json: wash anchors
-// 12% -8% / 98% 2% / 84% 108% / 2% 94% over a 150deg base; dark alphas
+// 12% -8% / 98% 2% / 84% 108% / 2% 94% over a 150deg base. Dark alphas
 // 0.55 / 0.50 / 0.46 / 0.32, light 0.42 / 0.38 / 0.34 / 0.24.
 type wash struct {
 	cx, cy float64 // center as a fraction of the image size
@@ -365,7 +365,7 @@ type wash struct {
 }
 
 func fieldWashes(m mode) []wash {
-	// Dark uses the full token alphas (0.55 / 0.50 / 0.46 / 0.32); light is
+	// Dark uses the full token alphas (0.55 / 0.50 / 0.46 / 0.32). Light is
 	// scaled down proportionally (0.42 / 0.38 / 0.34 / 0.24).
 	scale := 1.0
 

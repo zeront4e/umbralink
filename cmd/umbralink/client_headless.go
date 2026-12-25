@@ -33,7 +33,7 @@ func runHeadlessClient(f clientFlags) {
 		if errors.Is(err, client.ErrAwaitingApproval) {
 			keyid, _ := client.AwaitingKeyID(err)
 			fmt.Fprintf(os.Stderr, "error: %v\n\n", err)
-			fmt.Println("Your key was recorded as a join request; the server admin must approve it")
+			fmt.Println("Your key was recorded as a join request. The server admin must approve it")
 			fmt.Println("before you can connect. Tell the admin your key-id:")
 			fmt.Printf("  %s\n\n", keyid)
 			fmt.Println("After approval, re-run this command to connect.")
@@ -172,7 +172,7 @@ func launchClient(f clientFlags) error {
 	case <-ctx2.Done():
 		fmt.Println("\ninterrupted; closing.")
 	case <-timerC:
-		fmt.Println("\nexit-after elapsed; closing.")
+		fmt.Println("\nexit-after elapsed. Closing.")
 	}
 
 	cl.Close()

@@ -105,7 +105,7 @@ func ParseQRServer(text string) (ServerEntry, error) {
 	// QR code: whoever supplied the code could then intercept the connection.
 	// The user must add the server manually and enable it explicitly.
 	if q.Insecure {
-		return ServerEntry{}, errors.New("QR payload disables certificate verification (insecure: true); add the server manually to accept that risk")
+		return ServerEntry{}, errors.New("QR payload disables certificate verification (insecure: true). Add the server manually to accept that risk")
 	}
 
 	if q.Port < 0 || q.Port > 65535 {

@@ -14,7 +14,7 @@ import (
 // scrollInput puts a transparent gesture layer over an Entry so a scroll that
 // starts on the input still moves the surrounding viewport. Without it Fyne
 // hands a touch drag to the Entry (text selection/cursor movement) and the
-// scroll never sees the gesture; a wheel over the focused input is likewise
+// scroll never sees the gesture. A wheel over the focused input is likewise
 // consumed by the input instead of the page.
 //
 // Taps are forwarded to the real Entry (including focusing it), horizontal

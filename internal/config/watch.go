@@ -22,7 +22,7 @@ type FileWatcher struct {
 	stopOnce sync.Once
 }
 
-// NewFileWatcher starts watching path. onChange must be quick; heavy work
+// NewFileWatcher starts watching path. onChange must be quick. Heavy work
 // should be spawned by the caller. The watcher stops when stop is called.
 func NewFileWatcher(path string, onChange func(), logger *log.Logger) (*FileWatcher, error) {
 	watcher, err := fsnotify.NewWatcher()

@@ -316,7 +316,7 @@ func TestACMEIssuanceEndToEnd(t *testing.T) {
 		t.Errorf("cert served for SNI %s does not match the issued leaf", acmeTestDomain)
 	}
 
-	// The old static cert served for any SNI; the same must hold now (e.g. a
+	// The old static cert served for any SNI. The same must hold now (e.g. a
 	// client dialing by IP with a non-matching or empty SNI).
 	if served := dialUntil("127.0.0.1", true); !bytes.Equal(served.Raw, leaf.Raw) {
 		t.Error("cert served for an IP SNI does not match the issued leaf (any-SNI fallback broken)")
@@ -330,7 +330,7 @@ func TestACMEIssuanceEndToEnd(t *testing.T) {
 	// listener only lives while a challenge is being answered, so the port is
 	// free again after issuance.
 	if _, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", challengePort), 500*time.Millisecond); err == nil {
-		t.Error("ACME challenge port is still open after issuance; expected the temporary listener to be closed")
+		t.Error("ACME challenge port is still open after issuance. Expected the temporary listener to be closed")
 	}
 }
 
@@ -384,7 +384,7 @@ func TestACMEIssuanceFailureRefusesToStart(t *testing.T) {
 		}
 
 		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("Start returned %v; want the cancelled (deadline) context error", err)
+			t.Fatalf("Start returned %v. Want the cancelled (deadline) context error", err)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("Start did not return after the context deadline")

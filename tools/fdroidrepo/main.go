@@ -4,7 +4,7 @@
 // It generates both index formats the F-Droid client understands: index-v2
 // (entry.jar -> entry.json -> index-v2.json) and the legacy index-v1 fallback
 // (index-v1.jar -> index-v1.json). The index JARs are signed with a dedicated
-// repository signing key; the APK keeps its own application signature.
+// repository signing key. The APK keeps its own application signature.
 //
 // The tool has no dependencies outside the Go standard library. It uses the
 // Android SDK build-tools (aapt2 and apksigner) to read the APK and to sign

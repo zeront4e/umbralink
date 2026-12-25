@@ -229,7 +229,7 @@ func parseSignerDigests(out []byte) []string {
 	return signers
 }
 
-// resolveTools locates apksigner and aapt2. Explicit paths win; otherwise
+// resolveTools locates apksigner and aapt2. Explicit paths win. Otherwise
 // apksigner is looked up on PATH and aapt2 is taken from the same build-tools
 // directory as apksigner (falling back to PATH).
 func resolveTools(apksigner, aapt2 string) (string, string, error) {

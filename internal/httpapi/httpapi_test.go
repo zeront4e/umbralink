@@ -153,7 +153,7 @@ func TestGetStatusAuthErrorsAndLogs(t *testing.T) {
 		t.Fatal("generatedAt was not populated")
 	}
 
-	// Authenticated unknown action is 404; unauthenticated unknown action is
+	// Authenticated unknown action is 404. Unauthenticated unknown action is
 	// still 401 so callers cannot enumerate actions.
 	resp, _ = request(t, ts.Client(), ts.URL+ActionPath("get-nope"), created.Token, http.MethodPost, "", "")
 

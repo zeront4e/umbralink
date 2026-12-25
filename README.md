@@ -79,14 +79,14 @@ curl -fsSL https://raw.githubusercontent.com/zeront4e/umbralink/main/deploy/clie
 
 The script (no root, no Go - everything stays under your `$HOME`) then:
 
-* checks whether umbralink is already installed at `~/.local/bin/umbralink` and whether a newer version exists on GitHub, and asks before downloading the release's pure‑Go **headless** asset for your architecture (`umbralink-linux-<arch>-headless`; the plain amd64 asset is the GUI build and needs the OpenGL/X11 runtime libraries a headless client box does not have) - verifying the SHA‑256 against the release's `CHECKSUMS.txt` before the old binary is replaced,
+* checks whether umbralink is already installed at `~/.local/bin/umbralink` and whether a newer version exists on GitHub, and asks before downloading the release's pure‑Go **headless** asset for your architecture (`umbralink-linux-<arch>-headless`. The plain amd64 asset is the GUI build and needs the OpenGL/X11 runtime libraries a headless client box does not have) - verifying the SHA‑256 against the release's `CHECKSUMS.txt` before the old binary is replaced,
 * asks whether to set it up as a systemd **user** service (`umbralink.service`) that starts the headless client at boot (enabling lingering; if that needs root, it prints the exact command),
 * creates the client identity (`umbralink keygen`, encrypted with the passphrase you choose) when there is none yet - printing the public key and the 12‑char key ID you use to register the client on the server,
 * asks whether to store that passphrase at `~/.config/umbralink/service.env` (mode `0600`, loaded by the unit via `EnvironmentFile=`) - **only with your explicit consent**, since without it autostart is impossible. The unit file itself contains no secret.
 
 After the run, **all of the user's umbralink data lives in one place** - `~/.config/umbralink/`: the script installs itself there as `setup.sh`, and the identity, the passphrase file, settings and the log are in the same directory. The only files outside it are the binary (`~/.local/bin/umbralink`) and the systemd unit file (which must live at `~/.config/systemd/user/`, where the user manager looks - there is no way to point it elsewhere). Re‑running `~/.config/umbralink/setup.sh` is the update path (newer release → prompt → verified download → service restart only if something actually changed).
 
-The same setup works unattended, with the environment variables instead of prompts (same names as the Docker client role; `UMBRALINK_PIN` is the fingerprint printed by `umbralink server` for self‑signed servers):
+The same setup works unattended, with the environment variables instead of prompts (same names as the Docker client role. `UMBRALINK_PIN` is the fingerprint printed by `umbralink server` for self‑signed servers):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zeront4e/umbralink/main/deploy/client/setup.sh -o umbralink-setup.sh \
