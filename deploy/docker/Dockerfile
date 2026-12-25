@@ -32,15 +32,15 @@
 ARG VERSION=dev
 
 # Base images are pinned to exact published point-release tags AND their
-# multi-arch manifest digests (resolved via the Docker Hub API on 2026-12-06:
+# multi-arch manifest digests (resolved via the Docker Hub API on 2026-12-25:
 # https://hub.docker.com/v2/repositories/library/<image>/tags/<tag>), so a
 # rebuild can never silently pull a changed or compromised point release. To
 # upgrade: fetch the new tag's "digest" field from that API and replace both
 # the tag and the @sha256: pin below. The build stage must provide at least
-# the toolchain go.mod requires (go 1.27 for crypto/mldsa): pinning an older
-# minor version would make the go command auto-download a toolchain at build
-# time, defeating the pin and breaking offline builds.
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+# the toolchain go.mod requires (go 1.27.5 for crypto/mldsa): pinning an older
+# version would make the go command auto-download a toolchain at build time,
+# defeating the pin and breaking offline builds.
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 ARG VERSION
 WORKDIR /src
 # Module files first so the dependency download layer is reused on rebuilds.
@@ -53,7 +53,7 @@ RUN case "${VERSION}" in *[!A-Za-z0-9._+-]*|'') echo "invalid VERSION build arg"
       -ldflags "-s -w -X github.com/zeront4e/umbralink/internal/version.Version=${VERSION}" \
       -o /out/umbralink ./cmd/umbralink
 
-FROM alpine:3.20.10@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # su-exec: entrypoint.sh uses it to drop from root to UMBRALINK_UID:GID.
 RUN apk add --no-cache ca-certificates openssl su-exec
 COPY --from=build /out/umbralink /usr/local/bin/umbralink
