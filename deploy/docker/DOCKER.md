@@ -87,7 +87,7 @@ docker compose -f deploy/docker/compose.yml logs -f umbralink    # wait for "sta
 | Path | Content |
 |---|---|
 | `deploy/docker/data/configuration.yml` | Seed config with a **fresh random `join-path` token** and `acme-domain` from `$UMBRALINK_DOMAIN` (0600) |
-| `deploy/docker/data/server-webui-secret.txt` | Web-UI password as a hex SHA-256 hash (the password itself is printed once to the logs, never stored) (0600) |
+| `deploy/docker/data/server-webui-secret.txt` | Web-UI password as a hex SHA-256 hash (the plaintext is written once to `webui-password.txt`, 0600, never to container logs) (0600) |
 | `deploy/docker/data/certmagic/` | The in-process ACME state: Let's Encrypt cert + key + account (server-managed) |
 | `deploy/docker/data/join-requests.json` | Pending join requests, created by the server itself |
 
@@ -126,10 +126,11 @@ Consequences:
 * HTTP Basic auth: **any username** + the web-UI password (only the password
   is checked). The web UI **requires** the password file: without it the UI
   does not start at all. First boot generates a 64-character random password,
-  stores only its hex SHA-256 in `deploy/docker/data/server-webui-secret.txt`, and prints
-  the password once to `docker compose -f deploy/docker/compose.yml logs umbralink` - save it.
-* The secret file holds the SHA-256 hash, so the plaintext password never
-  lives on disk. A file whose content is *not* a valid 64-hex-digit hash
+  stores only its hex SHA-256 in `deploy/docker/data/server-webui-secret.txt`, and writes
+  the plaintext once to `deploy/docker/data/webui-password.txt` (mode `0600`) so it is
+  not copied into Docker/container logs. Read it from there and delete that file after saving
+  the password somewhere safe.
+* The secret file holds the SHA-256 hash. A file whose content is *not* a valid 64-hex-digit hash
   matches no password (the UI stays locked). Generate one the same way with
   `umbralink server webui-secret`.
 * The secret file is re-read per request - rotate it without a restart.
@@ -179,8 +180,7 @@ Notes:
   without `-port`).
 * Registered clients dial the default path `/umbralink`; the join token path
   (`/umbralink/<token>`) is only where unregistered clients request a join.
-* The join token is in `deploy/docker/data/configuration.yml` (`join-path:`) and in the
-  startup logs ("join endpoint for unregistered clients: …").
+* The join token is in `deploy/docker/data/configuration.yml` (`join-path:`) and in the authenticated web UI. It is not printed to container logs (the server prints it only to an interactive terminal).
 * GUI clients: enter the host `vpn.example.com` and port `443`.
 
 ### Optional: pinning the certificate
@@ -330,7 +330,7 @@ services:
       ports:
         - port: 9001
           protocol: tcp
-      access: [client-a, client-b]   # empty/missing = all
+      access: [client-a, client-b]   # empty/missing = owner-only; use all to expose
 ```
 
 A UDP-only service can't be reachability-probed (it reports no status). TCP is

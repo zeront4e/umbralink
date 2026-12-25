@@ -37,6 +37,10 @@ coverage.*
 # Certificates and local secrets (never commit keys)
 *.crt
 *.key
+*.pk8
+*.pem
+*.b64
+*.der
 
 # Editor / OS noise
 .idea/

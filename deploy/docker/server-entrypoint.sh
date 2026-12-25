@@ -102,21 +102,25 @@ if [ ! -f "$CONFIG" ]; then
     rm -f "$CONFIG"
     exit 1
   fi
-  log "wrote ${CONFIG} (join token: ${token}, acme domain: ${DOMAIN})"
+  log "wrote ${CONFIG} (acme domain: ${DOMAIN}); join endpoint token is in ${CONFIG} and the authenticated web UI"
 fi
 
 # Web UI password, generated once (the server re-reads the file per request,
-# so it can be changed while running). Only the SHA-256 hash is stored, so the
-# plaintext password never lives on disk (it is printed to the logs once).
+# so it can be changed while running). Only the SHA-256 hash is stored in the
+# secret file; the plaintext is written once to webui-password.txt (0600) so
+# it never ends up in container logs.
 if [ ! -s "$SECRET" ]; then
   pass="$(head -c 4096 /dev/urandom | tr -dc 'abcdefghjkmnpqrstvwxzABCDEFGHJKMNPQRSTVWXYZ23456789' | cut -c1-64)"
   [ "${#pass}" -ge 32 ] || pass="$(openssl rand -hex 24)"
   tmpsec="$(mktemp "$DATA/.webui-secret.XXXXXX")" || { log "ERROR: cannot create temp secret"; exit 1; }
-  printf '%s\n' "$pass" | sha256sum | cut -d' ' -f1 > "$tmpsec"
+  printf '%s' "$pass" | sha256sum | cut -d' ' -f1 > "$tmpsec"
   chmod 0600 "$tmpsec"
   mv -f "$tmpsec" "$SECRET"
-  log "generated web UI password (SHA-256 hash stored in ${SECRET}):"
-  printf '[entrypoint]   %s\n' "$pass" >&2
+  tmpw="$(mktemp "$DATA/.webui-password.XXXXXX")" || { log "ERROR: cannot create temp password file"; exit 1; }
+  printf '%s\n' "$pass" > "$tmpw"
+  chmod 0600 "$tmpw"
+  mv -f "$tmpw" "$DATA/webui-password.txt"
+  log "generated web UI password: plaintext written once to ${DATA}/webui-password.txt (0600; read it, then delete it); SHA-256 hash stored in ${SECRET}"
 fi
 
 # --- run the server (supervised) ----------------------------------------------

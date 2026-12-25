@@ -17,6 +17,14 @@ coverage.*
 *.crt
 .DS_Store
 
+# Signing keys and local secret state must never enter the Docker build context.
+/android-signing/
+/fdroid-repo-signing/
+*.pk8
+*.pem
+*.b64
+*.der
+
 # Local/secret state that must never enter the Docker build context.
 deploy/homeserver/.env
 deploy/homeserver/.secrets/

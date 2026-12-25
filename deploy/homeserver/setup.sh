@@ -117,6 +117,12 @@ load_env() {
     fi
     key="${BASH_REMATCH[1]}"
     value="${BASH_REMATCH[2]}"
+    # Only the documented keys may be set from .env; otherwise a planted file
+    # could overwrite PATH/IFS/BASH_ENV and execute code.
+    case "$key" in
+      SSH_HOST|SSH_PORT|SSH_USER|SSH_KEY_PATH|TARGET_USER|DOMAIN|ACME_EMAIL|SERVER_NAME|LISTEN_ADDR|ACME_HTTP_PORT|SUBNET|LOCAL_IP|KEY_EXPIRY|MAX_SESSIONS|WEBUI_LISTEN|LAN_CIDR|TARGET_ARCH) ;;
+      *) warn "ignoring unknown key in ${ENV_FILE}: ${key}"; continue ;;
+    esac
     # strip one pair of matching quotes, if present
     if [[ "${#value}" -ge 2 && "$value" == \"*\" && "$value" == *\" ]]; then
       value="${value#\"}"; value="${value%\"}"
@@ -334,11 +340,14 @@ connect() {
       read -rs -p "  key passphrase: " key_pass || key_pass=""
       echo
       ASKPASS_TMP="$(mktemp)"
-      cat > "$ASKPASS_TMP" <<EOF
+      cat > "$ASKPASS_TMP" <<'EOF'
 #!/bin/sh
-printf '%s\n' "$key_pass"
+printf '%s\n' "$UMBRALINK_SSH_PASS"
 EOF
       chmod 0700 "$ASKPASS_TMP"
+      # Pass the secret through the environment (not interpolated into the
+      # script) so quotes/backticks/$(...) in it cannot execute.
+      export UMBRALINK_SSH_PASS="$key_pass"
       export SSH_ASKPASS="$ASKPASS_TMP" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
     fi
   else
@@ -572,7 +581,7 @@ step_config() {
       umbralink server init -config $CFG -listen $LISTEN_ADDR" || return
       out="$(remote_sudo "cd '$STATE_DIR' && sudo -u $TARGET_USER '$BIN_REMOTE' server init -config '$CFG' -listen '$LISTEN_ADDR'")" \
         || die "umbralink server init failed"
-      token="$(printf '%s\n' "$out" | grep -oE '/umbralink/[a-hjkmnp-tv-z2-9]{8,24}' | head -n1 | sed 's|.*umbralink/||')"
+      token="$(printf '%s\n' "$out" | grep -oE '/umbralink/[a-hjkmnp-tv-z2-9]{16,24}' | head -n1 | sed 's|.*umbralink/||')"
       [[ -n "$token" ]] || die "could not parse the join token from 'server init' output"
       ok "join token: $token"
       # server init also generated and printed the web UI password once;

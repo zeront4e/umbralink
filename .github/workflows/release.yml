@@ -107,12 +107,12 @@ jobs:
             libxinerama-dev libxi-dev libxxf86vm-dev \
             libwayland-dev libxkbcommon-dev
 
-      # Cheap, dependency-free check of the source (pure Go, no CGO). Informational
-      # only: the build below is the real gate, so a vet warning must not block a
-      # release.
-      - name: Vet (headless)
-        continue-on-error: true
-        run: go vet -tags nogui ./...
+      # Pure-Go checks (no CGO): the vet and unit tests must pass before
+      # artifacts are produced.
+      - name: Vet and test (headless)
+        run: |
+          go vet -tags nogui ./...
+          go test -tags nogui ./...
 
       - name: Build
         run: ./build/build.sh --version "${{ needs.version.outputs.version }}" --arch both
@@ -127,7 +127,7 @@ jobs:
           # Upload the dist/ directory contents (basenames) so the artifact is
           # flat; the release job downloads it straight to the workspace root.
           path: dist
-          if-no-files-found: warn
+          if-no-files-found: error
 
   build-android:
     name: Build Android APK
