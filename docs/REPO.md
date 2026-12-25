@@ -22,10 +22,9 @@ internal/version/               name/version (overridable via -ldflags)
 tools/                          Go build helpers (apkpatch, manifestpatch - run via `go run`) and
                                 fdroidrepo - standalone tool/module (github.com/zeront4e/fdroidrepo) that
                                 builds and signs the custom F-Droid repository (+ its README and skill/)
-docs/DESIGN.md                  product intent and rationale (historical)
 docs/SERVER.md                  server reference: commands, TLS, auth, join requests, web UI, config
 docs/CLIENT.md                  client reference: identity, flags, keep-alive, log, cert pinning
-docs/SECURITY.md                end-to-end encryption & peer verification
+docs/security/                  security overview (SECURITY.md) + per-mechanism step-by-step docs
 docs/RELEASES.md                release workflow, signing keys, F-Droid repository setup
 docs/REPO.md                    this file
 docs/configuration.example.yml  fully commented config schema (kept in sync with internal/config)

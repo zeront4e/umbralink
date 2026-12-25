@@ -43,7 +43,7 @@ A headless **server** (with an optional configuration web-ui) and one or more **
 * To reach **server Z's** web app from client A: `curl http://127.0.42.1:80/` (A's local listener at the server's peer IP)
 * To reach **client A's** app (running on A at A's own `127.0.0.1:9000`) from client B: `curl http://127.0.42.2:9000/` (B's local listener at A's peer IP)
 
-Every connection is authenticated per‑client with a **hybrid post‑quantum identity** (Ed25519 + ML‑DSA‑65), and client‑to‑client traffic is **end‑to‑end encrypted** so the relay server cannot read it ([details](docs/SECURITY.md)). The transport itself uses hybrid post‑quantum key exchange. Which services each client may reach lives in a single `configuration.yml` that the server reloads at runtime.
+Every connection is authenticated per‑client with a **hybrid post‑quantum identity** (Ed25519 + ML‑DSA‑65), and client‑to‑client traffic is **end‑to‑end encrypted** so the relay server cannot read it ([details](docs/security/SECURITY.md)). The transport itself uses hybrid post‑quantum key exchange. Which services each client may reach lives in a single `configuration.yml` that the server reloads at runtime.
 
 ## IP scheme with example
 
@@ -280,7 +280,7 @@ umbralink client -headless -host vpn.example.com -pin <FINGERPRINT> -password se
 Keep‑alive / reconnection / power saving, the GUI **Log** tab, identity
 storage, and certificate pinning are documented in
 [docs/CLIENT.md](docs/CLIENT.md), the trust model behind
-`-require-verified` in [docs/SECURITY.md](docs/SECURITY.md).
+`-require-verified` in [docs/security/SECURITY.md](docs/security/SECURITY.md).
 
 # How the data path works
 
@@ -296,7 +296,7 @@ That's the whole trick: *local loopback address* in → *WebTransport* out → *
 
 * [docs/SERVER.md](docs/SERVER.md) - server: commands, TLS, authentication, join requests, web UI, `configuration.yml`
 * [docs/CLIENT.md](docs/CLIENT.md) - client: identity, flags, keep‑alive, log, certificate pinning
-* [docs/SECURITY.md](docs/SECURITY.md) - end‑to‑end encryption & peer verification
+* [docs/security/SECURITY.md](docs/security/SECURITY.md) - security overview: transport/E2E encryption, authentication, trust model, access control, local data, web UI/HTTP API
 * [docs/HTTP-API.md](docs/HTTP-API.md) - local HTTP action API: tokens, endpoints, data types, Swagger and access logs
 * [docs/RELEASES.md](docs/RELEASES.md) - release workflow, signing keys, F‑Droid repository
 * [docs/REPO.md](docs/REPO.md) - repository layout

@@ -38,13 +38,14 @@ this page is the reference.
 ## Client authentication
 
 * Each client is identified by a unique **hybrid Ed25519 + ML‑DSA‑65 public key** in the config. A client that cannot authenticate is **dropped immediately**.
-* The identity is **composite**: every signature is valid only if *both* halves verify, so a future quantum adversary cannot forge it by breaking Ed25519, and a classical adversary cannot forge it by breaking ML‑DSA. The server's generated self‑signed certificate is ML‑DSA‑65, and the TLS key exchange prefers the hybrid `X25519MLKEM768` group.
-* Client‑to‑client tunnels are **end‑to‑end encrypted** (see [End-to-end encryption](SECURITY.md)). The server sees only ciphertext and the plaintext routing header.
-* Keys expire after `server.key-expiry` (default `90d`) measured from the registration time the **server recorded** (`created-at`, set when the client is added or its join request approved), never from a timestamp the client claims - a stolen key cannot extend its own life. Entries without `created-at` fall back to the client's signed claim (legacy files).
+* The identity is **composite**: every signature is valid only if *both* halves verify, so a future quantum adversary cannot forge it by breaking Ed25519, and a classical adversary cannot forge it by breaking ML‑DSA. The server's generated self‑signed certificate is ML‑DSA‑65, and the TLS key exchange **requires** a hybrid post-quantum group (`X25519MLKEM768` or another hybrid group). A classical-only negotiation is refused.
+* The authentication signature is bound to the TLS connection (channel binding, auth payload v3, WebTransport ALPN `umbralink/4`), so a malicious server cannot relay a client's signature to another server where the same client key is registered.
+* Client‑to‑client tunnels are **end‑to‑end encrypted** (see [End-to-end encryption](security/end-to-end-encryption.md)). The server sees only ciphertext and the plaintext routing header.
+* Keys expire after `server.key-expiry` (default `90d`) measured from the registration time the **server recorded** (`created-at`, set when the client is added or its join request approved), never from a timestamp the client claims - a stolen key cannot extend its own life. `created-at` is required: entries without it are rejected by validation and authentication (re-add the client to stamp it).
 * `server.auth-timeout` (default `10s`) bounds how long the server waits for the client's auth message.
 * Devices with a **validly signed but unregistered** key are not dropped silently: they are recorded as a **join request** for admin approval (next section).
-* With a `join-path` token set, join requests are only recorded on the **secret join path**, the default path `/umbralink` serves registered clients only. With no token, the default path also records join requests (back‑compat).
-* **The endpoint is silent to probes.** Requests that carry no pre‑authentication data get **no reply at all** - the connection is dropped: unknown paths (instead of the old 404), plain HTTP/3 requests such as `curl` on any path (instead of the old 400), and unregistered keys on the default path (the session closes without the old “unknown client” error). So an attacker on the network cannot enumerate paths, confirm a join token, or learn which client names are registered, the only things that still get protocol replies are registered clients on the default path (whose *registered‑name* failures keep their specific error for diagnostics) and join requests on the secret join path (which must answer “awaiting admin approval”). The TLS handshake and certificate remain visible, of course - that is the endpoint itself.
+* Join requests are recorded **only** on the configured **secret join path** (`join-path`, 16–24 chars). The default path `/umbralink` serves registered clients only. An empty `join-path` **disables join requests entirely** (registered clients still connect. Add clients manually or configure a token).
+* **The endpoint is silent to probes.** Requests that carry no pre‑authentication data get **no reply at all** - the connection is dropped: unknown paths (instead of the old 404), plain HTTP/3 requests such as `curl` on any path (instead of the old 400), and unauthenticated auth failures on the default path (the session closes without a protocol error, regardless of whether the claimed name is registered). Detailed auth diagnostics are sent only after the requester has proven possession of the registered client's private key, or on the token-protected join path (which must answer “awaiting admin approval”). The TLS handshake and certificate remain visible, of course - that is the endpoint itself.
 
 ## Join requests (onboarding)
 
@@ -115,6 +116,9 @@ without leaving the terminal:
   create it). Run `umbralink server webui-secret` to generate a 64‑character
   random password (printed once to the console) and store its SHA‑256 hash in
   `server-webui-secret.txt` - the plaintext password never lives on disk.
+  The secret file must be a regular, non-symlink file with mode `0600`
+  (generated files are). Use the generated high-entropy password rather than
+  a human-chosen one, since the verifier is a fast SHA-256 hash.
   `umbralink server init` creates one automatically for a fresh install.
   Closing the page then requires HTTP basic auth (any username). Deleting or
   emptying the file **locks the UI** (`503`) until a password is restored;
@@ -154,7 +158,7 @@ server:
   max-sessions: 512       # max concurrent client sessions (default 512)
   max-sessions-per-ip: 32 # max concurrent sessions from one source IP (default 32)
   service-probe-interval: 5s  # how often the server checks its own services (default 5s)
-  join-path: ""                # token of the non-public join endpoint (see Join requests), empty until "server init" mints one
+  join-path: ""                # 16-24 char token for the non-public join endpoint; empty disables join requests
   join-request-expiry: 30d  # how long a pending join request stays recorded (default 30d)
   tls:
     self-signed: true     # auto-generate a self-signed cert
@@ -189,7 +193,7 @@ services:
                                 # http://<owner loopback ip>:<first tcp port>/
     ports:
       - { port: 80, protocol: tcp }
-    access: all                 # "all" (or "any"/"*") or a list of client names
+    access: all                 # "all" (or "any"/"*") or a list of client names; omitted/empty = owner-only
     # listen-address: 127.0.0.1  # where the owner listens locally (default 127.0.0.1)
   - name: app
     owner: a

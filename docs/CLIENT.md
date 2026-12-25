@@ -119,7 +119,7 @@ memory, so no passphrase prompt appears for a reconnect.
 
 The GUI client supervises its session: after a network drop it reconnects on
 its own, with a quick first retry and an exponential backoff capped by
-**Settings → Connection → Maximum reconnect delay** (default 30s). Rejected/expired keys, a wrong join path and TLS verification failures are *not* retried - the app says why and stops. The unlocked identity is kept in memory for the process lifetime, so reconnects and later manual connects need no passphrase prompt.
+**Settings → Connection → Maximum reconnect delay** (default 30s). Rejected/expired keys, a wrong join path, certificate-pin mismatches and TLS verification failures are *not* retried - the app says why and stops. The unlocked identity is kept in memory for the process lifetime, so reconnects and later manual connects need no passphrase prompt.
 
 Power saving is symmetric: while the app is in the foreground the idle cutoff
 is suspended, and once it is backgrounded **with the cutoff enabled**, a
@@ -130,7 +130,7 @@ in the foreground the cached entry reconnects (unless the user disconnected
 explicitly). Open tunnels - even a quiet one - count as "in use" and keep the
 session alive. The cutoff is **off by default**: an established session simply
 stays up while idle (the background cost is the 1–3 KB per minute noted
-below); turn it on in Settings to drop idle sessions and let the device sleep.
+below). Turn it on in Settings to drop idle sessions and let the device sleep.
 
 Idle traffic is intentionally low: the reachability probes only report
 *changes* (plus a 60s refresh), the latency ping slows from 2s to 30s when
@@ -177,7 +177,7 @@ clients that can access it. In the GUI:
   service sound > OS default. Supported formats are WAV, OGG Vorbis and MP3.
 - The headless client reads the same `settings.json` preferences from the
   data directory (defaults: not muted, 10 per minute) and works when a
-  desktop notification environment is available; otherwise it logs a warning.
+  desktop notification environment is available. Otherwise it logs a warning.
 
 ## Pinning the server certificate
 
