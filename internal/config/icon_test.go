@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/base64"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -103,5 +104,37 @@ func TestDownscalePNGFitsTighterBudget(t *testing.T) {
 
 	if _, err := png.Decode(bytes.NewReader(out)); err != nil {
 		t.Fatalf("downscaled output is not a PNG: %v", err)
+	}
+}
+
+// TestDownscalePNGRejectsHeaderBomb proves DownscalePNG checks the PNG header
+// dimensions before png.Decode allocates pixel memory.
+func TestDownscalePNGRejectsHeaderBomb(t *testing.T) {
+	// Start with a valid tiny PNG, then patch IHDR dimensions to 30000x30000
+	// and fix the chunk CRC so DecodeConfig accepts the header.
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.SetRGBA(0, 0, color.RGBA{A: 255})
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+
+	data := append([]byte(nil), buf.Bytes()...)
+	if len(data) < 33 {
+		t.Fatal("unexpected PNG size")
+	}
+
+	data[16], data[17], data[18], data[19] = 0, 0, 0x75, 0x30 // width 30000
+	data[20], data[21], data[22], data[23] = 0, 0, 0x75, 0x30 // height 30000
+
+	sum := crc32.ChecksumIEEE(data[12:29])
+	data[29] = byte(sum >> 24)
+	data[30] = byte(sum >> 16)
+	data[31] = byte(sum >> 8)
+	data[32] = byte(sum)
+
+	if _, err := DownscalePNG(data, MaxIconBytes); err == nil {
+		t.Fatal("DownscalePNG accepted a 30000x30000 header bomb")
 	}
 }

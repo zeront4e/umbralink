@@ -34,7 +34,7 @@ type listenerMgr struct {
 	bindErrs map[string]error
 	// bindRetryPending marks the debounced re-apply scheduled after a failed
 	// bind, so a port that frees up moments later is picked up without
-	// waiting for the next topology broadcast; bindRetries counts the
+	// waiting for the next topology broadcast. BindRetries counts the
 	// consecutive failures per key (capped, see maxBindRetries).
 	bindRetryPending bool
 	bindRetries      map[string]int
@@ -45,7 +45,7 @@ type listenerMgr struct {
 }
 
 // maxLocalUDPSockets bounds the per-peer UDP sockets kept for this client's
-// own services; the least recently used socket is closed when the cap is hit.
+// own services. The least recently used socket is closed when the cap is hit.
 const maxLocalUDPSockets = 256
 
 // maxTunneledConns bounds the local connections forwarded into the session at
@@ -57,6 +57,51 @@ const maxTunneledConns = 256
 // maxLocalListeners bounds how many local listener keys a topology may make
 // the client bind, so a malicious server cannot exhaust file descriptors.
 const maxLocalListeners = 2048
+
+// isReservedClientLoopback reports whether ip is in the host-localhost ranges
+// 127.0.0.0/24 and 127.0.1.0/24 that a client must never bind.
+func isReservedClientLoopback(ip net.IP) bool {
+	v4 := ip.To4()
+
+	if v4 == nil || v4[0] != 127 {
+		return false
+	}
+
+	return v4[1] == 0 && (v4[2] == 0 || v4[2] == 1)
+}
+
+// parseMeshSubnet validates the server-advertised mesh subnet instead of
+// trusting it blindly: it must be a network address inside 127.0.0.0/8, at
+// most /30, and must not overlap the host-localhost ranges.
+func parseMeshSubnet(raw string) (*net.IPNet, bool) {
+	if raw == "" {
+		return nil, false
+	}
+
+	ip, n, err := net.ParseCIDR(raw)
+
+	if err != nil {
+		return nil, false
+	}
+
+	v4 := ip.To4()
+
+	if v4 == nil || v4[0] != 127 || !v4.Equal(n.IP.To4()) {
+		return nil, false
+	}
+
+	ones, bits := n.Mask.Size()
+
+	if bits != 32 || ones > 30 {
+		return nil, false
+	}
+
+	if isReservedClientLoopback(v4) {
+		return nil, false
+	}
+
+	return n, true
+}
 
 // bindRetryDelay is how long a failed bind waits before the current topology
 // is re-applied (a transient "port in use" from a just-closed process).
@@ -106,12 +151,12 @@ func (m *listenerMgr) apply(top protocol.Topology) {
 
 	self := m.c.Name()
 
-	var subnet *net.IPNet
+	subnet, subnetOK := parseMeshSubnet(top.Subnet)
 
-	if top.Subnet != "" {
-		if _, n, err := net.ParseCIDR(top.Subnet); err == nil && n.IP.To4() != nil {
-			subnet = n
-		}
+	if !subnetOK {
+		m.c.log.Printf("ignoring topology: advertised subnet %q is not a valid mesh subnet", sanitizeClientLog(top.Subnet, 64))
+
+		return
 	}
 
 	desired := make(map[string]string)
@@ -139,7 +184,7 @@ func (m *listenerMgr) apply(top protocol.Topology) {
 		ip := net.ParseIP(peer.LocalIP)
 
 		if ip == nil || ip.To4() == nil || ip.To4()[0] != 127 {
-			m.c.log.Printf("skip %s: advertised address %q is not a loopback IPv4 address", peer.ID, peer.LocalIP)
+			m.c.log.Printf("skip %s: advertised address %q is not a loopback IPv4 address", sanitizeClientLog(peer.ID, 64), sanitizeClientLog(peer.LocalIP, 64))
 			continue
 		}
 
@@ -147,22 +192,22 @@ func (m *listenerMgr) apply(top protocol.Topology) {
 		// must not be able to take over 127.0.0.1 ports or forward local
 		// applications to a peer.
 		if ip.To4().String() != peer.LocalIP {
-			m.c.log.Printf("skip %s: advertised address %q is not a canonical IPv4 address", peer.ID, peer.LocalIP)
+			m.c.log.Printf("skip %s: advertised address %q is not a canonical IPv4 address", sanitizeClientLog(peer.ID, 64), sanitizeClientLog(peer.LocalIP, 64))
 			continue
 		}
 
-		if v4 := ip.To4(); v4[1] == 0 && v4[2] == 0 {
-			m.c.log.Printf("skip %s: advertised address %q is in the localhost range", peer.ID, peer.LocalIP)
+		if v4 := ip.To4(); isReservedClientLoopback(v4) {
+			m.c.log.Printf("skip %s: advertised address %q is in the localhost range", sanitizeClientLog(peer.ID, 64), sanitizeClientLog(peer.LocalIP, 64))
 			continue
 		}
 
-		if subnet != nil && !subnet.Contains(ip.To4()) {
-			m.c.log.Printf("skip %s: advertised address %q is outside the mesh subnet %s", peer.ID, peer.LocalIP, top.Subnet)
+		if !subnet.Contains(ip.To4()) {
+			m.c.log.Printf("skip %s: advertised address %q is outside the mesh subnet %s", sanitizeClientLog(peer.ID, 64), sanitizeClientLog(peer.LocalIP, 64), sanitizeClientLog(top.Subnet, 64))
 			continue
 		}
 
 		if owner, dup := ipOwners[peer.LocalIP]; dup && owner != peer.ID {
-			m.c.log.Printf("skip %s: advertised address %q is already used by %s", peer.ID, peer.LocalIP, owner)
+			m.c.log.Printf("skip %s: advertised address %q is already used by %s", sanitizeClientLog(peer.ID, 64), sanitizeClientLog(peer.LocalIP, 64), sanitizeClientLog(owner, 64))
 			continue
 		}
 
@@ -434,10 +479,10 @@ func (m *listenerMgr) udpIncoming(srcPeer string, port int, payload []byte) {
 		return
 	}
 
-	// Only deliver to local ports this client actually exposes; any other
+	// Only deliver to local ports this client actually exposes. Any other
 	// port the server names is dropped (see Client.exposedService).
 	if !m.c.exposedService(protocol.ProtoUDP, port) {
-		m.c.log.Printf("udp from %s: dropping, port %d is not an exposed service", srcPeer, port)
+		m.c.log.Printf("udp from %s: dropping, port %d is not an exposed service", sanitizeClientLog(srcPeer, 64), port)
 		return
 	}
 
@@ -528,7 +573,7 @@ func (m *listenerMgr) localUDPReadLoop(key string, port int, sock *localUDPSocke
 		}
 
 		if err := m.c.sendDatagram(protocol.ProtoUDP, port, sock.src, buf[:n]); err != nil {
-			m.c.log.Printf("send udp response to %s:%d: %v", sock.src, port, err)
+			m.c.log.Printf("send udp response to %s:%d: %v", sanitizeClientLog(sock.src, 64), port, err)
 		}
 	}
 }

@@ -21,7 +21,7 @@ import (
 // A pairing is established once per peer pair per session (eagerly, when the
 // topology announces an online client) and is then used by every data stream
 // and datagram between the two clients. All payload encryption uses the
-// resulting symmetric keys; no asymmetric operation happens per connection.
+// resulting symmetric keys. No asymmetric operation happens per connection.
 type peerManager struct {
 	c *Client
 
@@ -34,14 +34,30 @@ type peerManager struct {
 	pending    map[string]*pairCall
 	closed     bool
 	acceptCh   chan struct{} // bounds concurrent incoming pairing handshakes
+
+	// epoch is bumped by invalidate/reset. Pairing handshakes capture it
+	// together with the trust-store epoch and refuse to install a pair if
+	// either changed while the handshake was in flight.
+	epoch uint64
 }
 
 // pairCall is one in-flight outgoing pairing that concurrent callers can wait
 // on instead of starting their own.
 type pairCall struct {
-	done chan struct{}
-	pair *e2e.Pair
-	err  error
+	done       chan struct{}
+	pair       *e2e.Pair
+	err        error
+	epoch      uint64
+	trustEpoch uint64
+	expected   string
+}
+
+func (m *peerManager) trustEpoch() uint64 {
+	if m.c.trust == nil {
+		return 0
+	}
+
+	return m.c.trust.Epoch()
 }
 
 // maxConcurrentAcceptPairings bounds incoming pairing handshakes this client
@@ -51,6 +67,9 @@ const maxConcurrentAcceptPairings = 2
 // maxEagerPairings bounds concurrent eager pairings opened after a topology
 // update.
 const maxEagerPairings = 4
+
+// maxPairsPerPeer bounds stored pairings (primary + secondary) per peer.
+const maxPairsPerPeer = 8
 
 // maxTopologyPeers bounds how many client peers a topology update may
 // introduce (defends against a malicious server sending thousands).
@@ -163,23 +182,70 @@ func (m *peerManager) pairByIDWait(id [e2e.PairIDSize]byte, wait time.Duration) 
 	}
 }
 
+// pairingStillValidLocked re-validates the trust state and expected key for a
+// peer. The caller must hold m.mu.
+func (m *peerManager) pairingStillValidLocked(peer, advertised, expectedUsed string) bool {
+	entry, ok := m.peers[peer]
+
+	if !ok || !entry.Online || entry.Key != advertised {
+		return false
+	}
+
+	expected, state := m.expectedKey(peer, entry.Key)
+
+	if expected == "" || expected != expectedUsed {
+		return false
+	}
+
+	if m.c.RequireVerified() && state != TrustVerified {
+		return false
+	}
+
+	return true
+}
+
 // storePair records a newly established pairing, but only if the peer is
-// still online and still advertises the key the handshake authenticated
-// against (a topology change while the handshake was in flight invalidates
-// it).
-func (m *peerManager) storePair(peer, advertisedKey string, pair *e2e.Pair) bool {
+// still online, still advertises the key the handshake authenticated against,
+// and no trust/invalidation epoch changed while the handshake was in flight.
+func (m *peerManager) storePair(peer, advertisedKey, expected string, epoch, trustEpoch uint64, pair *e2e.Pair) bool {
 	m.mu.Lock()
 
 	defer m.mu.Unlock()
 
-	if m.closed {
+	if m.closed || m.epoch != epoch || m.trustEpoch() != trustEpoch {
 		return false
 	}
 
-	entry, ok := m.peers[peer]
-
-	if !ok || !entry.Online || entry.Key != advertisedKey {
+	if !m.pairingStillValidLocked(peer, advertisedKey, expected) {
 		return false
+	}
+
+	// Bound secondary pairings per peer: a peer that keeps initiating new
+	// pairing handshakes must not grow the pair map without bound.
+	count := 0
+	var victim [e2e.PairIDSize]byte
+	haveVictim := false
+
+	for id, owner := range m.pairOwners {
+		if owner != peer {
+			continue
+		}
+
+		count++
+
+		if !haveVictim && (m.primary[peer] == nil || m.primary[peer].ID() != id) {
+			victim = id
+			haveVictim = true
+		}
+	}
+
+	if count >= maxPairsPerPeer {
+		if !haveVictim {
+			return false
+		}
+
+		delete(m.pairs, victim)
+		delete(m.pairOwners, victim)
 	}
 
 	m.pairs[pair.ID()] = pair
@@ -203,9 +269,18 @@ func (m *peerManager) ensure(ctx context.Context, peer string) (*e2e.Pair, error
 	m.mu.Lock()
 
 	if p := m.primary[peer]; p != nil {
-		m.mu.Unlock()
+		advertised := m.primaryK[peer]
 
-		return p, nil
+		if m.pairingStillValidLocked(peer, advertised, advertised) {
+			m.mu.Unlock()
+
+			return p, nil
+		}
+
+		// The pin/strict-mode/topology changed since this pair was installed.
+		delete(m.primary, peer)
+		delete(m.primaryK, peer)
+		m.dropPeerPairsLocked(peer)
 	}
 
 	if call := m.pending[peer]; call != nil {
@@ -227,32 +302,52 @@ func (m *peerManager) ensure(ctx context.Context, peer string) (*e2e.Pair, error
 		return nil, fmt.Errorf("%w: unknown peer %q", e2e.ErrNoPair, peer)
 	}
 
-	call := &pairCall{done: make(chan struct{})}
+	expected, state := m.expectedKey(peer, entry.Key)
+
+	if expected == "" {
+		m.mu.Unlock()
+
+		return nil, fmt.Errorf("peer %q has no identity key (cannot establish end-to-end encryption)", peer)
+	}
+
+	if m.c.RequireVerified() && state != TrustVerified {
+		m.mu.Unlock()
+
+		return nil, fmt.Errorf("peer %q is not verified (strict mode)", peer)
+	}
+
+	call := &pairCall{
+		done:       make(chan struct{}),
+		epoch:      m.epoch,
+		trustEpoch: m.trustEpoch(),
+		expected:   expected,
+	}
 
 	m.pending[peer] = call
 	m.mu.Unlock()
 
-	pair, err := m.initiate(ctx, peer, entry.Key)
+	pair, err := m.initiate(ctx, peer, entry.Key, expected, state)
 
 	m.mu.Lock()
 
 	delete(m.pending, peer)
 
-	// Do not install a pair into a manager that was reset (disconnected)
-	// while the handshake was in flight: the next session must not reuse a
-	// key derived under the old one.
+	// Do not install a pair into a manager that was reset (disconnected) or
+	// whose trust state changed while the handshake was in flight: the next
+	// session must not reuse a key derived under the old premise.
 	if err == nil && m.closed {
 		err = errors.New("e2e: session closed during pairing")
 		pair = nil
 	}
 
-	if err == nil {
-		cur, ok := m.peers[peer]
+	if err == nil && (m.epoch != call.epoch || m.trustEpoch() != call.trustEpoch) {
+		err = fmt.Errorf("e2e: trust state changed while pairing with %q", peer)
+		pair = nil
+	}
 
-		if !ok || !cur.Online || cur.Key != entry.Key {
-			err = fmt.Errorf("e2e: peer %q topology changed during pairing", peer)
-			pair = nil
-		}
+	if err == nil && !m.pairingStillValidLocked(peer, entry.Key, expected) {
+		err = fmt.Errorf("e2e: peer %q topology or trust state changed during pairing", peer)
+		pair = nil
 	}
 
 	if err == nil {
@@ -271,19 +366,18 @@ func (m *peerManager) ensure(ctx context.Context, peer string) (*e2e.Pair, error
 	return pair, err
 }
 
-// initiate runs the initiator side of a pairing handshake with peer.
-func (m *peerManager) initiate(ctx context.Context, peer, advertised string) (*e2e.Pair, error) {
-	expected, state := m.expectedKey(peer, advertised)
-
+// initiate runs the initiator side of a pairing handshake with peer using the
+// expected key captured by ensure.
+func (m *peerManager) initiate(ctx context.Context, peer, advertised, expected string, state TrustState) (*e2e.Pair, error) {
 	if state == TrustChanged {
-		m.c.log.Printf("peer %q advertises a new identity key; authenticating against the verified key", peer)
+		m.c.log.Printf("peer %q advertises a new identity key. Authenticating against the verified key", peer)
 	}
 
 	if expected == "" {
 		return nil, fmt.Errorf("peer %q has no identity key (cannot establish end-to-end encryption)", peer)
 	}
 
-	if m.c.opts.RequireVerified && state != TrustVerified {
+	if m.c.RequireVerified() && state != TrustVerified {
 		return nil, fmt.Errorf("peer %q is not verified (strict mode)", peer)
 	}
 
@@ -323,15 +417,15 @@ func (m *peerManager) accept(str *webtransport.Stream, hdr protocol.DataHeader) 
 	entry, ok := m.peer(hdr.Source)
 
 	if !ok {
-		m.c.log.Printf("incoming pairing from %q: not a known client peer", hdr.Source)
+		m.c.log.Printf("incoming pairing from %q: not a known client peer", sanitizeClientLog(hdr.Source, 64))
 
 		return
 	}
 
 	expected, state := m.expectedKey(hdr.Source, entry.Key)
 
-	if m.c.opts.RequireVerified && state != TrustVerified {
-		m.c.log.Printf("refusing incoming pairing from %q: not verified (strict mode)", hdr.Source)
+	if m.c.RequireVerified() && state != TrustVerified {
+		m.c.log.Printf("refusing incoming pairing from %q: not verified (strict mode)", sanitizeClientLog(hdr.Source, 64))
 
 		return
 	}
@@ -346,11 +440,16 @@ func (m *peerManager) accept(str *webtransport.Stream, hdr protocol.DataHeader) 
 		return
 	}
 
+	m.mu.Lock()
+	epoch := m.epoch
+	trustEpoch := m.trustEpoch()
+	m.mu.Unlock()
+
 	select {
 	case m.acceptCh <- struct{}{}:
 		defer func() { <-m.acceptCh }()
 	default:
-		m.c.log.Printf("dropping incoming pairing from %q: too many concurrent pairings", hdr.Source)
+		m.c.log.Printf("dropping incoming pairing from %q: too many concurrent pairings", sanitizeClientLog(hdr.Source, 64))
 
 		return
 	}
@@ -362,18 +461,18 @@ func (m *peerManager) accept(str *webtransport.Stream, hdr protocol.DataHeader) 
 	pair, err := e2e.PairResponder(ctx, newWTPairConn(str), m.e2eIdentity(), hdr.Source, pub)
 
 	if err != nil {
-		m.c.log.Printf("pairing with %q failed: %v", hdr.Source, err)
+		m.c.log.Printf("pairing with %q failed: %s", sanitizeClientLog(hdr.Source, 64), sanitizeClientLog(err.Error(), 256))
 
 		return
 	}
 
-	if !m.storePair(hdr.Source, entry.Key, pair) {
-		m.c.log.Printf("pairing with %q discarded: peer topology changed during handshake", hdr.Source)
+	if !m.storePair(hdr.Source, entry.Key, expected, epoch, trustEpoch, pair) {
+		m.c.log.Printf("pairing with %q discarded: topology or trust state changed during handshake", sanitizeClientLog(hdr.Source, 64))
 
 		return
 	}
 
-	m.c.log.Printf("paired with %q (end-to-end encryption active)", hdr.Source)
+	m.c.log.Printf("paired with %q (end-to-end encryption active)", sanitizeClientLog(hdr.Source, 64))
 }
 
 // sessionContext returns the session's context (background when disconnected).
@@ -472,7 +571,7 @@ func (m *peerManager) onTopology(top protocol.Topology) {
 			select {
 			case sem <- struct{}{}:
 			default:
-				continue // too many eager pairings already running; retry on demand
+				continue // too many eager pairings already running. Retry on demand
 			}
 
 			go func(peer string) {
@@ -496,9 +595,44 @@ func (m *peerManager) invalidate(peer string) {
 
 	defer m.mu.Unlock()
 
+	m.epoch++
 	m.dropPeerPairsLocked(peer)
 	delete(m.primary, peer)
 	delete(m.primaryK, peer)
+}
+
+// enforceStrict drops every pairing whose peer is not currently verified.
+// Called when strict mode is enabled on a live session.
+func (m *peerManager) enforceStrict() {
+	m.mu.Lock()
+
+	defer m.mu.Unlock()
+
+	m.epoch++
+
+	drop := make(map[string]bool)
+
+	for peer := range m.primary {
+		entry, ok := m.peers[peer]
+
+		if !ok || m.c.trust == nil || m.c.trust.State(m.scope(), peer, entry.Key) != TrustVerified {
+			drop[peer] = true
+		}
+	}
+
+	for _, owner := range m.pairOwners {
+		entry, ok := m.peers[owner]
+
+		if !ok || m.c.trust == nil || m.c.trust.State(m.scope(), owner, entry.Key) != TrustVerified {
+			drop[owner] = true
+		}
+	}
+
+	for peer := range drop {
+		m.dropPeerPairsLocked(peer)
+		delete(m.primary, peer)
+		delete(m.primaryK, peer)
+	}
 }
 
 // reset drops all pairings (on session teardown).
@@ -508,6 +642,7 @@ func (m *peerManager) reset() {
 	defer m.mu.Unlock()
 
 	m.closed = true
+	m.epoch++
 	m.pairs = make(map[[e2e.PairIDSize]byte]*e2e.Pair)
 	m.pairOwners = make(map[[e2e.PairIDSize]byte]string)
 	m.primary = make(map[string]*e2e.Pair)
@@ -549,6 +684,15 @@ func ServerScope(host string, port int) string {
 	}
 
 	host = strings.TrimSpace(host)
+
+	// Accept bracketed IPv6 literals in the host field and canonicalize FQDN
+	// trailing dots, so equivalent server spellings share one trust scope
+	// (a mismatch would silently defeat a peer pin).
+	if len(host) >= 2 && host[0] == '[' && host[len(host)-1] == ']' {
+		host = host[1 : len(host)-1]
+	}
+
+	host = strings.TrimSuffix(host, ".")
 
 	if ip := net.ParseIP(host); ip != nil {
 		host = ip.String()

@@ -192,3 +192,23 @@ func TestAuditWebUILinesClamp(t *testing.T) {
 		t.Fatalf("no parameter: returned %d lines, want the default 200", len(d.Lines))
 	}
 }
+
+// TestAuditLogRingCapsLongLines proves the in-memory ring cannot retain a
+// multi-megabyte line (e.g. an unauthenticated HTTP/3 error embedding an
+// oversized method token).
+func TestAuditLogRingCapsLongLines(t *testing.T) {
+	ring := newLogRing(4)
+
+	if _, err := ring.Write([]byte(strings.Repeat("x", 100000) + "\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	lines := ring.Lines(0)
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d, want 1", len(lines))
+	}
+
+	if len(lines[0]) != webuiLogMaxLineBytes {
+		t.Fatalf("line length = %d, want cap %d", len(lines[0]), webuiLogMaxLineBytes)
+	}
+}

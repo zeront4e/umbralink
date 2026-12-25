@@ -936,7 +936,7 @@ func TestAuditWebUISecurityHeaders(t *testing.T) {
 			t.Fatalf("%s: code=%d len=%d, want 200 with a body", p, code, len(body))
 		}
 
-		// Only the favicon is public; the app assets are admin content.
+		// Only the favicon is public. The app assets are admin content.
 		code, _ = webuiGetOn(t, s.WebUIURL(), p, "", "")
 
 		if code != http.StatusUnauthorized {
@@ -1044,5 +1044,22 @@ func TestAuditWebUIAuthLimiterCap(t *testing.T) {
 	// The lockout still bites (the 429 semantics are unchanged).
 	if !l.recordFailure(hot) {
 		t.Fatal("locked-out address: failure should still report locked out")
+	}
+}
+
+// TestAuditWebUIMissingCredentialsDoNotLock proves credential-less requests
+// (which any visited web page can send with no-cors) cannot lock the admin's
+// loopback address out of the web UI.
+func TestAuditWebUIMissingCredentialsDoNotLock(t *testing.T) {
+	s := newWebUITestServer(t, t.TempDir(), Options{})
+
+	for i := 0; i < webuiAuthFailLimit*3; i++ {
+		if code, _ := webuiGetNoAuth(t, s, "/api/status"); code != http.StatusUnauthorized {
+			t.Fatalf("no-auth GET %d = %d, want 401", i, code)
+		}
+	}
+
+	if code, _ := webuiGet(t, s, "/api/status", "", ""); code != http.StatusOK {
+		t.Fatalf("authenticated GET after credential-less requests = %d, want 200", code)
 	}
 }

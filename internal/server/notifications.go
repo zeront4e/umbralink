@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/zeront4e/umbralink/internal/config"
@@ -10,7 +11,12 @@ import (
 	"github.com/zeront4e/umbralink/internal/protocol"
 )
 
-const maxNotificationRequestIDBytes = 128
+const (
+	maxNotificationRequestIDBytes = 128
+	// maxNotificationRestriction bounds the optional recipient list so a
+	// client cannot force a large map allocation on every control message.
+	maxNotificationRestriction = 256
+)
 
 func validNotificationRequestID(id string) bool {
 	if id == "" || len(id) > maxNotificationRequestIDBytes {
@@ -56,6 +62,16 @@ func (s *Server) handleServiceNotification(sess *session, req protocol.ServiceNo
 
 	if !validNotificationRequestID(req.RequestID) {
 		reject(protocol.NotificationErrInvalidRequest, "invalid request id")
+		return
+	}
+
+	if !sess.allowNotify(time.Now()) {
+		reject(protocol.NotificationErrRateLimited, "too many notifications; try again later")
+		return
+	}
+
+	if len(req.OptionalClientRestriction) > maxNotificationRestriction {
+		reject(protocol.NotificationErrInvalidRestriction, "too many restricted clients")
 		return
 	}
 

@@ -49,7 +49,7 @@ type Duration time.Duration
 func (d Duration) Std() time.Duration { return time.Duration(d) }
 
 // String renders the duration in the human-friendly form used on disk
-// ("90d", "24h", "10s"); a non-positive duration renders as "0s".
+// ("90d", "24h", "10s"). A non-positive duration renders as "0s".
 func (d Duration) String() string { return formatDuration(d.Std()) }
 
 // MarshalYAML renders as a string.
@@ -403,12 +403,12 @@ func (s ServerConfig) EffectiveServiceProbeInterval() time.Duration {
 }
 
 // EffectiveJoinPath returns the HTTP path that unregistered clients dial to
-// request a join. When JoinPath is set it is the non-public path
-// "/umbralink/<token>"; otherwise it falls back to the default path
-// (back-compat with configs that predate join tokens).
+// request a join: "/umbralink/<token>" when JoinPath is set, or "" when no
+// join path is configured (join requests are then disabled. Registered
+// clients still use the default path).
 func (s ServerConfig) EffectiveJoinPath() string {
 	if s.JoinPath == "" {
-		return protocol.DefaultPath
+		return ""
 	}
 
 	return protocol.DefaultPath + "/" + s.JoinPath
@@ -444,9 +444,11 @@ func (s ServerConfig) EffectiveMaxSessionsPerIP() int {
 	return 32
 }
 
-// joinTokenRe matches valid join-path tokens: 8-24 chars of an unambiguous
-// lowercase alphanumeric alphabet (no i, l, o, 0, 1).
-var joinTokenRe = regexp.MustCompile(`^[a-hjkmnp-tv-z2-9]{8,24}$`)
+// joinTokenRe matches valid join-path tokens: 16-24 chars of an unambiguous
+// lowercase alphanumeric alphabet (no i, l, o, 0, 1). The minimum matches the
+// generator's 16-char (~78-bit) token so a hand-written short token cannot
+// weaken the bearer secret.
+var joinTokenRe = regexp.MustCompile(`^[a-hjkmnp-tv-z2-9]{16,24}$`)
 
 // NewJoinToken generates a random join-path token.
 func NewJoinToken() (string, error) {
@@ -493,7 +495,7 @@ type ClientConfig struct {
 	// client must authenticate with (umbralink-key-v1:ed25519+ml-dsa-65:<base64>).
 	PublicKey string `yaml:"public-key"`
 	// CreatedAt is the server-recorded time the keypair was registered. It is
-	// the authoritative basis for the key-expiry check; the timestamp the
+	// the authoritative basis for the key-expiry check. The timestamp the
 	// client claims during authentication is only used for legacy entries
 	// where this field is zero (and for the join-request listing).
 	CreatedAt time.Time `yaml:"created-at,omitempty"`
@@ -524,6 +526,9 @@ func (a *Access) UnmarshalYAML(value *yaml.Node) error {
 		case "all", "any", "*":
 			a.All = true
 			return nil
+		case "":
+			// Explicitly empty access means owner-only (same as omitted).
+			return nil
 		}
 
 		// single client name
@@ -547,14 +552,16 @@ func (a *Access) UnmarshalYAML(value *yaml.Node) error {
 	return fmt.Errorf("invalid access value (want \"all\" or a list of client names)")
 }
 
-// MarshalYAML renders as "all" or a list.
+// MarshalYAML renders as "all" or a list. An empty access (owner-only) is
+// written as an empty list, never rewritten to "all": a save must not widen
+// access.
 func (a Access) MarshalYAML() (any, error) {
 	if a.All {
 		return "all", nil
 	}
 
-	if len(a.Clients) == 0 {
-		return "all", nil
+	if a.Clients == nil {
+		return []string{}, nil
 	}
 
 	return a.Clients, nil
@@ -576,7 +583,7 @@ func (a Access) Allows(client string) bool {
 }
 
 // Service sound limits. Sounds are base64 WAV/OGG/MP3 payloads used as the
-// notification sound for the service; they are validated with the same
+// notification sound for the service. They are validated with the same
 // decoder/limits as client notifications (see internal/notify).
 const (
 	// MaxSoundBytes bounds the base64 sound payload per service.
@@ -690,7 +697,8 @@ func (f *File) NextFreeLocalIP() (string, error) {
 
 	incrementIP4(addr) // skip the network address itself
 
-	for i := 1; i < total; i++ {
+	// Skip the broadcast address as well (the last address in the subnet).
+	for i := 1; i < total-1; i++ {
 		if !inUse[addr.String()] {
 			return addr.String(), nil
 		}
@@ -738,7 +746,7 @@ func LoadFile(path string) (*File, error) {
 }
 
 // Load parses and strictly validates raw config bytes. It returns an error if
-// the file is invalid; callers must keep the previous config in that case.
+// the file is invalid. Callers must keep the previous config in that case.
 func Load(data []byte) (*File, error) {
 	var f File
 
@@ -756,7 +764,7 @@ func Load(data []byte) (*File, error) {
 	}
 
 	// A second "---" document would be silently ignored, hiding a stray or
-	// appended (and possibly malicious) config; make it an error.
+	// appended (and possibly malicious) config. Make it an error.
 	var rest struct{}
 
 	if err := dec.Decode(&rest); err != nil {
@@ -831,6 +839,18 @@ func (f *File) Validate() error {
 func (f *File) validateTLS() error {
 	t := f.Server.TLS
 
+	if (t.Cert == "") != (t.Key == "") {
+		return fmt.Errorf("server.tls.cert and server.tls.key must be set together")
+	}
+
+	if t.SelfSigned && (t.Cert != "" || t.Key != "") {
+		return fmt.Errorf("server.tls.self-signed cannot be combined with cert/key")
+	}
+
+	if p := t.AcmeHTTPPort; p != 0 && (p < 1 || p > 65535) {
+		return fmt.Errorf("server.tls.acme-http-port must be 0 (default) or between 1 and 65535")
+	}
+
 	if t.AcmeDomain == "" {
 		return nil
 	}
@@ -845,10 +865,6 @@ func (f *File) validateTLS() error {
 
 	if t.Cert != "" || t.Key != "" {
 		return fmt.Errorf("server.tls.acme-domain cannot be combined with cert/key")
-	}
-
-	if p := t.AcmeHTTPPort; p != 0 && (p < 1 || p > 65535) {
-		return fmt.Errorf("server.tls.acme-http-port must be 0 (default) or between 1 and 65535")
 	}
 
 	return nil
@@ -875,6 +891,10 @@ func (f *File) validateSubnet() error {
 		return fmt.Errorf("server.subnet %q: must be inside 127.0.0.0/8", subnet)
 	}
 
+	if isReservedLoopback(network) {
+		return fmt.Errorf("server.subnet %q: must not use the host-localhost ranges 127.0.0.0/24 or 127.0.1.0/24", subnet)
+	}
+
 	if ones, _ := n.Mask.Size(); ones > 30 {
 		return fmt.Errorf("server.subnet %q: must be at most /30 (at least 4 addresses)", subnet)
 	}
@@ -890,7 +910,51 @@ func (f *File) validateSubnet() error {
 			f.Server.EffectiveLocalIP(), subnet)
 	}
 
+	if isNetworkOrBroadcast(n, serverIP) {
+		return fmt.Errorf("server local-ip %q: must not be the subnet network or broadcast address", f.Server.EffectiveLocalIP())
+	}
+
 	return nil
+}
+
+// isReservedLoopback reports whether ip is in the host-localhost ranges that
+// clients refuse to bind: 127.0.0.0/24 (127.0.0.1 and friends) and
+// 127.0.1.0/24 (the common Debian/Ubuntu hostname mapping 127.0.1.1).
+func isReservedLoopback(ip net.IP) bool {
+	v4 := ip.To4()
+
+	if v4 == nil || v4[0] != 127 {
+		return false
+	}
+
+	return v4[1] == 0 && (v4[2] == 0 || v4[2] == 1)
+}
+
+func isNetworkOrBroadcast(n *net.IPNet, ip net.IP) bool {
+	v4 := ip.To4()
+	net4 := n.IP.To4()
+
+	if v4 == nil || net4 == nil {
+		return false
+	}
+
+	ones, bits := n.Mask.Size()
+
+	if bits != 32 || ones >= 31 {
+		return false
+	}
+
+	if v4.Equal(net4) {
+		return true
+	}
+
+	broadcast := make(net.IP, 4)
+
+	for i := 0; i < 4; i++ {
+		broadcast[i] = net4[i] | ^n.Mask[i]
+	}
+
+	return v4.Equal(broadcast)
 }
 
 func (f *File) validateClients() error {
@@ -901,6 +965,7 @@ func (f *File) validateClients() error {
 	}
 
 	seen := make(map[string]bool)
+	keys := make(map[string]string)
 
 	ips := map[string]bool{canonicalIPv4(f.Server.EffectiveLocalIP()): true}
 
@@ -921,6 +986,10 @@ func (f *File) validateClients() error {
 
 		seen[c.Name] = true
 
+		if c.CreatedAt.IsZero() {
+			return fmt.Errorf("client %q: created-at is required (re-add the client so the server records its registration time)", c.Name)
+		}
+
 		if err := validateLocalIP(c.LocalIP, fmt.Sprintf("client %q local-ip", c.Name)); err != nil {
 			return err
 		}
@@ -930,15 +999,29 @@ func (f *File) validateClients() error {
 				c.Name, c.LocalIP, f.Server.EffectiveSubnet())
 		}
 
+		if isNetworkOrBroadcast(subnet, net.ParseIP(c.LocalIP)) {
+			return fmt.Errorf("client %q: local-ip %s must not be the subnet network or broadcast address", c.Name, c.LocalIP)
+		}
+
 		if ips[canonicalIPv4(c.LocalIP)] {
 			return fmt.Errorf("client %q: local-ip %s is already in use", c.Name, c.LocalIP)
 		}
 
 		ips[canonicalIPv4(c.LocalIP)] = true
 
-		if _, err := parseBase64PubKey(c.PublicKey); err != nil {
+		pub, err := parseBase64PubKey(c.PublicKey)
+
+		if err != nil {
 			return fmt.Errorf("client %q: %w", c.Name, err)
 		}
+
+		canon := security.EncodePublicKey(pub)
+
+		if other, dup := keys[canon]; dup {
+			return fmt.Errorf("client %q: public key is already registered to client %q", c.Name, other)
+		}
+
+		keys[canon] = c.Name
 	}
 
 	return nil
@@ -1021,8 +1104,12 @@ func (f *File) validateServices() error {
 			}
 		}
 
-		if s.ListenAddress != "" && net.ParseIP(s.ListenAddress) == nil {
-			return fmt.Errorf("service %q: invalid listen-address %q", s.Name, s.ListenAddress)
+		if s.ListenAddress != "" {
+			ip := net.ParseIP(s.ListenAddress)
+
+			if ip == nil || ip.IsUnspecified() || ip.IsMulticast() {
+				return fmt.Errorf("service %q: invalid listen-address %q (must be a specific unicast IP)", s.Name, s.ListenAddress)
+			}
 		}
 	}
 
@@ -1073,8 +1160,8 @@ func validateLocalIP(ip, what string) error {
 		return fmt.Errorf("%s %q: must be inside 127.0.0.0/8", what, ip)
 	}
 
-	if v4[1] == 0 && v4[2] == 0 && v4[3] == 0 {
-		return fmt.Errorf("%s %q: 127.0.0.0 is reserved", what, ip)
+	if isReservedLoopback(v4) {
+		return fmt.Errorf("%s %q: must not use the host-localhost ranges 127.0.0.0/24 or 127.0.1.0/24", what, ip)
 	}
 
 	return nil

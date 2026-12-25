@@ -163,7 +163,7 @@ func (s *Server) postWebUIStructuredConfig(w http.ResponseWriter, r *http.Reques
 
 	if req.Revision != rev {
 		writeWebuiError(w, http.StatusConflict,
-			"configuration changed on disk since it was loaded; reload and try again")
+			"configuration changed on disk since it was loaded. Reload and try again")
 		return
 	}
 
@@ -202,7 +202,7 @@ func (s *Server) postWebUIStructuredConfig(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	s.reload()
+	s.reloadLocked()
 
 	s.log.Printf("web UI: configuration updated via structured editor (%d clients, %d services)",
 		len(next.Clients), len(next.Services))
@@ -274,7 +274,7 @@ func (s *Server) handleWebUIJoinRegenerate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	s.reload()
+	s.reloadLocked()
 	s.log.Printf("web UI: regenerated join-path token")
 
 	writeWebuiJSON(w, map[string]any{
@@ -356,7 +356,7 @@ func revisionOf(data []byte) string {
 
 // restartFields returns the config areas that only take effect after a
 // process restart (the TLS/QUIC stack and listen address are built once in
-// Start; a runtime reload cannot rebind them).
+// Start. A runtime reload cannot rebind them).
 func restartFields(old, next *config.File) []string {
 	var out []string
 
@@ -437,7 +437,7 @@ func toConfigJSON(f *config.File) configJSON {
 }
 
 // fromConfigJSON converts the structured JSON form into a config.File. It
-// only decodes; callers must still Validate before saving.
+// only decodes. Callers must still Validate before saving.
 func fromConfigJSON(j configJSON) (*config.File, error) {
 	f := &config.File{}
 	f.Server.Name = strings.TrimSpace(j.Server.Name)

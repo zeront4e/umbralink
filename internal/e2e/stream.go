@@ -23,12 +23,14 @@ const (
 // already closed.
 var ErrStreamClosed = errors.New("e2e: stream send side is closed")
 
-// Prefix is the plaintext stream prologue: it selects the pair and the
-// per-stream salt. It is authenticated indirectly, because every record's key
-// and AAD depend on it.
+// Prefix is the plaintext stream prologue: it selects the pair, carries the
+// opener's monotonic stream sequence number, and provides the per-stream
+// random salt. It is authenticated indirectly, because every record's key and
+// AAD depend on it (including the sequence number).
 type Prefix struct {
 	Version byte
 	ID      [PairIDSize]byte
+	Seq     uint64
 	Salt    [StreamSaltSize]byte
 }
 
@@ -38,6 +40,11 @@ func (p Prefix) Bytes() []byte {
 
 	out = append(out, p.Version)
 	out = append(out, p.ID[:]...)
+
+	var seq [streamSeqSize]byte
+
+	binary.BigEndian.PutUint64(seq[:], p.Seq)
+	out = append(out, seq[:]...)
 	out = append(out, p.Salt[:]...)
 
 	return out
@@ -64,7 +71,8 @@ func ReadPrefix(r io.Reader) (Prefix, error) {
 
 	p.Version = buf[0]
 	copy(p.ID[:], buf[1:1+PairIDSize])
-	copy(p.Salt[:], buf[1+PairIDSize:])
+	p.Seq = binary.BigEndian.Uint64(buf[1+PairIDSize : 1+PairIDSize+streamSeqSize])
+	copy(p.Salt[:], buf[1+PairIDSize+streamSeqSize:])
 
 	return p, nil
 }
@@ -82,6 +90,7 @@ func (p *Pair) OpenStream(raw io.ReadWriteCloser, headerAAD []byte) (*Stream, er
 
 	prefix.Version = Version
 	prefix.ID = p.id
+	prefix.Seq = p.streamSeq.Add(1) - 1
 
 	if _, err := rand.Read(prefix.Salt[:]); err != nil {
 		return nil, err
@@ -111,7 +120,7 @@ func (p *Pair) OpenStream(raw io.ReadWriteCloser, headerAAD []byte) (*Stream, er
 // AcceptStream wraps an incoming data stream as its acceptor, using a prefix
 // already read by the caller (the caller needs the prefix to find the pair).
 // headerAAD is the canonical encoding of the routing header as received (see
-// OpenStream); a mismatch with the opener's header fails authentication.
+// OpenStream). A mismatch with the opener's header fails authentication.
 func (p *Pair) AcceptStream(raw io.ReadWriteCloser, prefix Prefix, headerAAD []byte) (*Stream, error) {
 	if prefix.Version != Version {
 		return nil, fmt.Errorf("%w: unsupported stream version %d", ErrBadPrefix, prefix.Version)
@@ -121,8 +130,10 @@ func (p *Pair) AcceptStream(raw io.ReadWriteCloser, prefix Prefix, headerAAD []b
 		return nil, fmt.Errorf("%w: pairing id mismatch", ErrBadPrefix)
 	}
 
-	if err := p.acceptStreamSalt(prefix.Salt); err != nil {
-		return nil, err
+	// Monotonic stream sequence check: a replay of an old stream (even after
+	// any number of later streams) is rejected. There is no evicting cache.
+	if !p.streamRecvWin.accept(prefix.Seq) {
+		return nil, fmt.Errorf("%w: duplicate or stale stream sequence %d", ErrReplay, prefix.Seq)
 	}
 
 	writeKey, err := p.streamKey(prefix.Salt[:], DirAcceptor)
@@ -137,36 +148,9 @@ func (p *Pair) AcceptStream(raw io.ReadWriteCloser, prefix Prefix, headerAAD []b
 		return nil, err
 	}
 
-	// The prefix is written exactly once, by the opener; the acceptor must
+	// The prefix is written exactly once, by the opener. The acceptor must
 	// never repeat it, or the opener would read it as a record header.
 	return newStream(raw, prefix, prefix.Bytes(), headerAAD, readKey, writeKey, true)
-}
-
-// acceptStreamSalt records an acceptor-side stream salt and rejects a
-// replayed prefix. The cache is bounded FIFO, evicting the oldest salt once it
-// is full.
-func (p *Pair) acceptStreamSalt(salt [StreamSaltSize]byte) error {
-	p.streamMu.Lock()
-	defer p.streamMu.Unlock()
-
-	if p.seenStreams == nil {
-		p.seenStreams = make(map[[StreamSaltSize]byte]struct{})
-	}
-
-	if _, ok := p.seenStreams[salt]; ok {
-		return fmt.Errorf("%w: duplicate stream salt", ErrReplay)
-	}
-
-	p.seenStreams[salt] = struct{}{}
-	p.streamOrder = append(p.streamOrder, salt)
-
-	if len(p.streamOrder) > maxTrackedStreamSalts {
-		old := p.streamOrder[0]
-		p.streamOrder = p.streamOrder[1:]
-		delete(p.seenStreams, old)
-	}
-
-	return nil
 }
 
 // Stream is an authenticated, encrypted record layer over one data stream. It
@@ -236,7 +220,7 @@ func newStream(raw io.ReadWriteCloser, prefix Prefix, prefixBytes, headerAAD, re
 func (s *Stream) Prefix() Prefix { return s.prefix }
 
 // Read returns decrypted plaintext. It returns io.EOF only after a valid,
-// authenticated FIN record; a bare transport EOF is reported as ErrTruncated.
+// authenticated FIN record. A bare transport EOF is reported as ErrTruncated.
 func (s *Stream) Read(p []byte) (int, error) {
 	s.rmu.Lock()
 

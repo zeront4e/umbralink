@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -23,7 +24,13 @@ func resolveWorkDir(opt string) string {
 		return opt
 	}
 
-	return filepath.Join(os.TempDir(), "umbralink-notify")
+	// Prefer the per-user cache directory over a shared /tmp path so another
+	// local user cannot pre-create the cache (or symlinks inside it).
+	if dir, err := os.UserCacheDir(); err == nil && dir != "" {
+		return filepath.Join(dir, "umbralink", "notify")
+	}
+
+	return filepath.Join(os.TempDir(), "umbralink-notify-"+strconv.Itoa(os.Getuid()))
 }
 
 func (n *Notifier) showPlatform(p *prepared) error {
@@ -41,7 +48,7 @@ func (n *Notifier) showPlatform(p *prepared) error {
 
 	if len(p.soundPCM) > 0 {
 		if err := playPCM(p.soundPCM); err != nil {
-			n.warnf("custom notification sound could not be played locally (%v); delegating it to the notification daemon", err)
+			n.warnf("custom notification sound could not be played locally (%v). Delegating it to the notification daemon", err)
 
 			hints["sound-file"] = dbus.MakeVariant(p.soundPath)
 		} else {

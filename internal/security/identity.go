@@ -19,7 +19,7 @@ import (
 
 // Identity encryption parameters. The private key is wrapped with AES-256-GCM
 // under a key derived from the user's passphrase via scrypt. This works
-// identically on every platform (Windows, Linux, Android); platforms with a
+// identically on every platform (Windows, Linux, Android). Platforms with a
 // native credential store (e.g. Android keystore via Termux:API "keychain")
 // can additionally protect the passphrase itself (see internal/platform).
 //
@@ -28,7 +28,7 @@ import (
 // ~134 MiB of scratch memory per derivation - a one-off allocation at unlock
 // time, affordable even on phones). v3 keeps the v2 KDF and marks the
 // post-quantum plaintext layout (composite seed). Existing files keep
-// unlocking with their own parameters; only newly generated keys use the
+// unlocking with their own parameters. Only newly generated keys use the
 // current version.
 const (
 	// keyBlobVersionLegacy is the original format (scrypt N=2^15).
@@ -245,6 +245,10 @@ func ParsePublicKey(token string) ([]byte, error) {
 		return nil, fmt.Errorf("unsupported public key algorithm %q (want %q)", alg, AlgorithmEd25519MLDSA65)
 	}
 
+	if maxLen := base64.RawStdEncoding.EncodedLen(PubKeySize); len(b64) > maxLen {
+		return nil, fmt.Errorf("invalid public key length: encoding has %d characters (max %d)", len(b64), maxLen)
+	}
+
 	key, err := base64.RawStdEncoding.Strict().DecodeString(b64)
 
 	if err != nil {
@@ -322,6 +326,10 @@ func ParseSignature(token string) ([]byte, error) {
 
 	if alg != AlgorithmEd25519MLDSA65 {
 		return nil, fmt.Errorf("unsupported signature algorithm %q (want %q)", alg, AlgorithmEd25519MLDSA65)
+	}
+
+	if maxLen := base64.RawStdEncoding.EncodedLen(SignatureSize); len(b64) > maxLen {
+		return nil, fmt.Errorf("invalid signature length: encoding has %d characters (max %d)", len(b64), maxLen)
 	}
 
 	sig, err := base64.RawStdEncoding.Strict().DecodeString(b64)
@@ -434,7 +442,7 @@ func (e EncryptedKey) Marshal() []byte {
 	return out
 }
 
-// Unmarshal parses a blob produced by Marshal (any format; the magic selects
+// Unmarshal parses a blob produced by Marshal (any format. The magic selects
 // the KDF parameters used to decrypt it).
 func (e *EncryptedKey) Unmarshal(data []byte) error {
 	var magic string

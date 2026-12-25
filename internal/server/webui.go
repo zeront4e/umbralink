@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -157,7 +158,7 @@ func (l *webuiAuthLimiter) recordFailure(addr string) bool {
 	}
 
 	// A brand-new address beyond the cap evicts the coldest one so the map
-	// stays bounded; addresses already tracked do not grow it.
+	// stays bounded. Addresses already tracked do not grow it.
 	if l.failed[addr] == nil && len(l.failed) >= webuiAuthLimiterCap {
 		l.evictLeastRecentlyFailedLocked()
 	}
@@ -247,7 +248,7 @@ func (l *webuiAuthLimiter) pruneLocked(now time.Time) {
 // container deployments whose published port is itself bound to host
 // loopback. The operator is warned in that case.
 //
-// A failure to start does not stop the VPN server; it only logs.
+// A failure to start does not stop the VPN server. It only logs.
 func (s *Server) startWebUI() {
 	addr := s.opts.WebUIListen
 
@@ -260,7 +261,7 @@ func (s *Server) startWebUI() {
 	}
 
 	if len(s.readWebuiSecret()) == 0 {
-		s.log.Printf("web UI disabled: no password file (%s); run \"umbralink server webui-secret\" to enable it", WebuiSecretFileName)
+		s.log.Printf("web UI disabled: no password file (%s). Run \"umbralink server webui-secret\" to enable it", WebuiSecretFileName)
 		return
 	}
 
@@ -275,12 +276,12 @@ func (s *Server) startWebUI() {
 		if !s.opts.WebUIAllowExposed {
 			_ = ln.Close()
 
-			s.log.Printf("web UI disabled: %s is not a loopback address and the web UI has no TLS; bind 127.0.0.1 and use an SSH tunnel", addr)
+			s.log.Printf("web UI disabled: %s is not a loopback address and the web UI has no TLS. Bind 127.0.0.1 and use an SSH tunnel", addr)
 
 			return
 		}
 
-		s.log.Printf("web UI WARNING: listening on %s (not loopback) without TLS; the password crosses the network in cleartext. Only do this when the port is published to host loopback (e.g. Docker \"127.0.0.1:7243:7243\") or firewalled", addr)
+		s.log.Printf("web UI WARNING: listening on %s (not loopback) without TLS. The password crosses the network in cleartext. Only do this when the port is published to host loopback (e.g. Docker \"127.0.0.1:7243:7243\") or firewalled", addr)
 	}
 
 	mux := http.NewServeMux()
@@ -321,10 +322,10 @@ func (s *Server) startWebUI() {
 			ReadHeaderTimeout: 10 * time.Second,
 			WriteTimeout:      30 * time.Second,
 			// The default 1 MiB of headers is unjustified for a loopback
-			// admin API; a flood of oversized headers is a cheap resource
+			// admin API. A flood of oversized headers is a cheap resource
 			// sink if the port is ever exposed beyond loopback.
 			MaxHeaderBytes: 16 * 1024,
-			// Reap idle keep-alive connections; without this a client that
+			// Reap idle keep-alive connections. Without this a client that
 			// opens a connection and goes quiet pins one goroutine for
 			// the lifetime of the server.
 			IdleTimeout: 60 * time.Second,
@@ -361,7 +362,7 @@ func (s *Server) WebUIURL() string {
 // rate-limited per client address.
 func (s *Server) webUIAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The logo/favicon is never sensitive; allow it without credentials so
+		// The logo/favicon is never sensitive. Allow it without credentials so
 		// the browser can always render it.
 		if r.URL.Path == "/logo.png" {
 			next.ServeHTTP(w, r)
@@ -378,15 +379,25 @@ func (s *Server) webUIAuth(next http.Handler) http.Handler {
 
 		addr := ipKey(r.RemoteAddr)
 
+		_, pass, ok := r.BasicAuth()
+
+		if !ok {
+			// A request without credentials is not a password guess. Counting
+			// these let any visited web page lock out the admin's loopback
+			// address with a handful of no-cors image/fetch requests.
+			w.Header().Set("WWW-Authenticate", `Basic realm="umbralink"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
 		if s.webui.limiter.locked(addr) {
 			w.Header().Set("Retry-After", "60")
 			http.Error(w, "too many failed attempts; try again later", http.StatusTooManyRequests)
 			return
 		}
 
-		_, pass, ok := r.BasicAuth()
-
-		if !ok || !webuiSecretMatches(secret, pass) {
+		if !webuiSecretMatches(secret, pass) {
 			if s.webui.limiter.recordFailure(addr) {
 				w.Header().Set("Retry-After", "60")
 				http.Error(w, "too many failed attempts; try again later", http.StatusTooManyRequests)
@@ -553,12 +564,15 @@ func (s *Server) readWebuiSecret() []byte {
 	paths := []string{s.opts.WebUISecretPath}
 
 	if s.opts.WebUISecretPath == "" {
-		if exe, err := os.Executable(); err == nil {
-			paths = append(paths, filepath.Join(filepath.Dir(exe), WebuiSecretFileName))
-		}
-
+		// Prefer the file next to the configuration (where `server init` and
+		// `webui-secret` normally put it), then the executable directory and
+		// finally the working directory.
 		if s.opts.ConfigPath != "" {
 			paths = append(paths, filepath.Join(filepath.Dir(s.opts.ConfigPath), WebuiSecretFileName))
+		}
+
+		if exe, err := os.Executable(); err == nil {
+			paths = append(paths, filepath.Join(filepath.Dir(exe), WebuiSecretFileName))
 		}
 
 		paths = append(paths, WebuiSecretFileName)
@@ -569,9 +583,39 @@ func (s *Server) readWebuiSecret() []byte {
 			continue
 		}
 
-		data, err := os.ReadFile(path)
+		// Only accept a small, regular, non-symlink file that is not
+		// accessible to other users (on Unix). A planted symlink/FIFO or a
+		// world-readable hash file is ignored rather than trusted or read
+		// without bound on every request.
+		info, err := os.Lstat(path)
+
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1024 {
+			continue
+		}
+
+		if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+			continue
+		}
+
+		f, err := os.Open(path)
 
 		if err != nil {
+			continue
+		}
+
+		fi, err := f.Stat()
+
+		if err != nil || !os.SameFile(info, fi) {
+			_ = f.Close()
+
+			continue
+		}
+
+		data, err := io.ReadAll(io.LimitReader(f, 1025))
+
+		_ = f.Close()
+
+		if err != nil || len(data) > 1024 {
 			continue
 		}
 
@@ -739,7 +783,7 @@ func (s *Server) saveWebUIConfig(w http.ResponseWriter, r *http.Request) {
 
 	if req.Revision != rev {
 		writeWebuiError(w, http.StatusConflict,
-			"configuration changed on disk since it was loaded; reload and try again")
+			"configuration changed on disk since it was loaded. Reload and try again")
 		return
 	}
 
@@ -762,7 +806,7 @@ func (s *Server) saveWebUIConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.reload()
+	s.reloadLocked()
 
 	s.log.Printf("web UI: configuration updated (%d clients, %d services)",
 		len(s.snapshot().Clients), len(s.snapshot().Services))
@@ -865,20 +909,20 @@ func (s *Server) handleWebUIJoinApprove(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// From the moment the current state is read, the approval's
+	// snapshot → write → reload must run as one unit against the other
+	// configuration writers (and against a concurrent reject), or a
+	// concurrent save built on the same snapshot would drop this client.
+	configWriteMu.Lock()
+
+	defer configWriteMu.Unlock()
+
 	join, ok := s.joinStore.Get(req.Fingerprint)
 
 	if !ok {
 		writeWebuiError(w, http.StatusNotFound, "no such join request")
 		return
 	}
-
-	// From the moment the current state is read, the approval's
-	// snapshot → write → reload must run as one unit against the other
-	// configuration writers, or a concurrent structured save built on the
-	// same snapshot would drop this client from the file.
-	configWriteMu.Lock()
-
-	defer configWriteMu.Unlock()
 
 	cur, _, err := s.readConfigForEdit()
 
@@ -930,7 +974,7 @@ func (s *Server) handleWebUIJoinApprove(w http.ResponseWriter, r *http.Request) 
 	}
 
 	s.joinStore.Remove(join.Fingerprint)
-	s.reload()
+	s.reloadLocked()
 	s.log.Printf("web UI: approved join request %q (key-id %s, ip %s)", join.Name, join.ShortID(), ip)
 
 	writeWebuiJSON(w, map[string]any{"ok": true, "ip": ip})
@@ -960,7 +1004,11 @@ func (s *Server) handleWebUIJoinReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Serialize with approve so a reject cannot race an in-flight approval.
+	configWriteMu.Lock()
 	s.joinStore.Remove(req.Fingerprint)
+	configWriteMu.Unlock()
+
 	s.log.Printf("web UI: rejected join request %s", security.ShortKeyID(req.Fingerprint))
 
 	writeWebuiJSON(w, map[string]any{"ok": true})

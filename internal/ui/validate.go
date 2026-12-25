@@ -73,6 +73,22 @@ func hostValidator(what string) fyne.StringValidator {
 			return nil
 		}
 
+		// Reject numeric-only shorthand such as 127.1 or 2130706433, which
+		// resolvers expand to a different IP than the trust scope records.
+		numeric := true
+
+		for i := 0; i < len(host); i++ {
+			if (host[i] < '0' || host[i] > '9') && host[i] != '.' {
+				numeric = false
+
+				break
+			}
+		}
+
+		if numeric {
+			return errors.New("must be a canonical IP address or a domain name")
+		}
+
 		if len(host) > 253 || !hostRe.MatchString(host) {
 			return errors.New("must be a domain name or IP address")
 		}
@@ -193,7 +209,7 @@ func intRangeValidator(lo, hi int) fyne.StringValidator {
 }
 
 // parseServicePorts parses a "80/tcp, 53/udp" port list. Blank entries are
-// ignored; it reports the first problem found.
+// ignored. It reports the first problem found.
 func parseServicePorts(text string) ([]protocol.ServicePort, error) {
 	ports := []protocol.ServicePort{}
 

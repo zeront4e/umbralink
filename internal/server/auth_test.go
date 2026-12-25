@@ -13,6 +13,10 @@ import (
 	"github.com/zeront4e/umbralink/internal/security"
 )
 
+// testAuthBinding is the per-connection TLS channel binding used by the auth
+// unit tests (the real value is derived from the TLS exporter).
+var testAuthBinding = []byte("0123456789abcdef0123456789abcdef")
+
 // newAuthTestServer builds a Server (not listening) over a starter config so
 // verifyAuth can be exercised directly.
 func newAuthTestServer(t *testing.T, cfg *config.File) *Server {
@@ -39,7 +43,7 @@ func signedAuth(t *testing.T, kp security.KeyPair, name string, createdAt time.T
 		CreatedAt:  createdAt.Unix(),
 	}
 
-	sig, err := security.Sign(kp.PrivateKey, auth.SignPayload(nonce))
+	sig, err := security.Sign(kp.PrivateKey, auth.SignPayload(nonce, testAuthBinding))
 
 	if err != nil {
 		t.Fatalf("sign: %v", err)
@@ -65,7 +69,7 @@ func TestVerifyAuthUnknownValidKeyRecordsJoinRequest(t *testing.T) {
 
 	auth := signedAuth(t, kp, "alice", time.Now().Add(-time.Hour), nonce[:])
 
-	c, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", true)
+	c, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", true)
 
 	if err != nil {
 		t.Fatalf("verifyAuth: %v", err)
@@ -103,7 +107,7 @@ func TestVerifyAuthUnknownValidKeyOnDefaultPathNotRecorded(t *testing.T) {
 
 	auth := signedAuth(t, kp, "alice", time.Now().Add(-time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want rejection on non-join path", req)
 	} else if !errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("error = %v, want silent drop on non-join path", err)
@@ -140,7 +144,7 @@ func TestVerifyAuthBadSignatureRejected(t *testing.T) {
 
 	auth.PublicKey = security.EncodePublicKey(kp.PublicKey)
 
-	c, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false)
+	c, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false)
 
 	if err == nil {
 		t.Fatalf("verifyAuth succeeded (c=%+v req=%+v), want signature error", c, req)
@@ -186,24 +190,21 @@ func TestVerifyAuthBadSignatureRegisteredNameRejected(t *testing.T) {
 	nonce := makeNonce()
 
 	// Alice's name with the registered key, but signed by a different key:
-	// the signature cannot verify. The name is registered, so the failure
-	// stays a protocol error the client can diagnose (not a silent drop).
+	// the signature cannot verify. Because the requester has not proven
+	// possession of the registered key, the default path must drop silently
+	// (a reply would reveal that the name is registered).
 	auth := signedAuth(t, other, "alice", time.Now().Add(-time.Hour), nonce[:])
 
 	auth.PublicKey = security.EncodePublicKey(kp.PublicKey)
 
-	c, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false)
+	c, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false)
 
 	if err == nil {
 		t.Fatalf("verifyAuth succeeded (c=%+v req=%+v), want signature error", c, req)
 	}
 
-	if errors.Is(err, errSilentAuthDrop) {
-		t.Fatalf("registered name must not be dropped silently: %v", err)
-	}
-
-	if !strings.Contains(err.Error(), "authentication failed") {
-		t.Fatalf("error = %v, want authentication failure", err)
+	if !errors.Is(err, errSilentAuthDrop) {
+		t.Fatalf("bad signature for a registered name must be dropped silently: %v", err)
 	}
 
 	if len(s.joinStore.List()) != 0 {
@@ -235,7 +236,7 @@ func TestVerifyAuthRegisteredKeyMatchOK(t *testing.T) {
 	nonce := makeNonce()
 	auth := signedAuth(t, kp, "alice", cfg.Clients[0].CreatedAt, nonce[:])
 
-	c, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false)
+	c, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false)
 
 	if err != nil {
 		t.Fatalf("verifyAuth: %v", err)
@@ -280,17 +281,18 @@ func TestVerifyAuthRegisteredKeyMismatchRejected(t *testing.T) {
 
 	nonce := makeNonce()
 
-	// Alice's name, but a different (validly signed) key.
+	// Alice's name, but a different (validly signed) key. The default path
+	// must drop this silently so it cannot be used to enumerate names.
 	auth := signedAuth(t, other, "alice", time.Now().Add(-time.Hour), nonce[:])
 
-	c, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false)
+	c, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false)
 
 	if err == nil {
 		t.Fatalf("verifyAuth succeeded (c=%+v req=%+v), want key mismatch error", c, req)
 	}
 
-	if !strings.Contains(err.Error(), "does not match") {
-		t.Fatalf("error = %v, want key mismatch", err)
+	if !errors.Is(err, errSilentAuthDrop) {
+		t.Fatalf("key mismatch for a registered name must be dropped silently: %v", err)
 	}
 
 	if len(s.joinStore.List()) != 0 {
@@ -313,7 +315,7 @@ func TestVerifyAuthInvalidNameNotRecorded(t *testing.T) {
 
 	auth := signedAuth(t, kp, "Bad Name!", time.Now().Add(-time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want name error", req)
 	} else if !errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("error = %v, want silent drop for the invalid name", err)
@@ -337,7 +339,7 @@ func TestVerifyAuthServerNameRejected(t *testing.T) {
 
 	auth := signedAuth(t, kp, cfg.Server.EffectiveName(), time.Now().Add(-time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want server-name error", req)
 	} else if !errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("error = %v, want silent drop for the server name", err)
@@ -360,11 +362,11 @@ func TestVerifyAuthExpiredKeyRejected(t *testing.T) {
 
 	nonce := makeNonce()
 
-	// Key created two hours ago; expiry is one hour. The name is
+	// Key created two hours ago. Expiry is one hour. The name is
 	// unregistered, so the default path drops it without a reply.
 	auth := signedAuth(t, kp, "olivia", time.Now().Add(-2*time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want expiry error", req)
 	} else if !errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("error = %v, want silent drop for the expired unknown key", err)
@@ -400,7 +402,7 @@ func TestVerifyAuthExpiryUsesServerRegistrationTime(t *testing.T) {
 	// the server-recorded registration time.
 	auth := signedAuth(t, kp, "alice", time.Now(), nonce[:])
 
-	if _, _, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, _, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatal("verifyAuth accepted an expired registration with a fresh client-claimed time")
 	} else if !strings.Contains(err.Error(), "expired") {
 		t.Fatalf("error = %v, want expiry", err)
@@ -434,7 +436,7 @@ func TestVerifyAuthFreshRegistrationAcceptsOldClaim(t *testing.T) {
 	// A stale client clock must not lock out a freshly registered key.
 	auth := signedAuth(t, kp, "alice", time.Now().Add(-2*time.Hour), nonce[:])
 
-	if c, _, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err != nil {
+	if c, _, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err != nil {
 		t.Fatalf("verifyAuth rejected a fresh registration: %v", err)
 	} else if c == nil || c.Name != "alice" {
 		t.Fatalf("client config = %+v, want alice", c)
@@ -460,7 +462,7 @@ func TestVerifyAuthUnknownExpiredKeyOnJoinPathKeepsError(t *testing.T) {
 	// protocol error stays (no silent drop).
 	auth := signedAuth(t, kp, "olivia", time.Now().Add(-2*time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", true); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", true); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want expiry error", req)
 	} else if errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("the join path must not drop silently: %v", err)
@@ -488,7 +490,7 @@ func TestVerifyAuthFutureKeyRejected(t *testing.T) {
 
 	auth := signedAuth(t, kp, "future", time.Now().Add(2*time.Hour), nonce[:])
 
-	if _, req, err := s.verifyAuth(auth, nonce[:], cfg, "10.0.0.1:1000", false); err == nil {
+	if _, req, err := s.verifyAuth(auth, nonce[:], testAuthBinding, cfg, "10.0.0.1:1000", false); err == nil {
 		t.Fatalf("verifyAuth succeeded (req=%+v), want future error", req)
 	} else if !errors.Is(err, errSilentAuthDrop) {
 		t.Fatalf("error = %v, want silent drop for the unknown name", err)

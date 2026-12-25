@@ -142,7 +142,7 @@ func TestPairingHandshake(t *testing.T) {
 		t.Fatalf("plaintext = %q", plain)
 	}
 
-	// The pairing id is not secret; both sides must agree on it so the
+	// The pairing id is not secret. Both sides must agree on it so the
 	// responder can select the key for an incoming stream.
 	id, err := DatagramPairID(sealed)
 
@@ -212,19 +212,36 @@ func TestPairingRejectsWrongName(t *testing.T) {
 // testHeaderAAD stands in for a data-plane routing header in the stream tests.
 var testHeaderAAD = []byte("test-routing-header")
 
-// TestStreamHeaderAADBound proves the routing header is authenticated: an
-// acceptor that sees a different header cannot decrypt the stream (a relay
-// cannot rewrite the port/source of a relayed TCP stream).
-func TestStreamHeaderAADBound(t *testing.T) {
-	pair, err := NewPair(bytes.Repeat([]byte{5}, 32))
+// newTestPairs derives the two ends of a pairing from the same exporter, with
+// opposite roles. Tests must use the matching side for each operation now that
+// datagram keys are direction-separated and stream sequences are per-sender.
+func newTestPairs(t *testing.T, seed byte) (*Pair, *Pair) {
+	t.Helper()
 
+	exporter := bytes.Repeat([]byte{seed}, 32)
+
+	a, err := NewPair(exporter, RoleInitiator)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	b, err := NewPair(exporter, RoleResponder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return a, b
+}
+
+// TestStreamHeaderAADBound proves the routing header is authenticated: an
+// acceptor that sees a different header cannot decrypt the stream (a relay
+// cannot rewrite the port/source of a relayed TCP stream).
+func TestStreamHeaderAADBound(t *testing.T) {
+	pairA, pairB := newTestPairs(t, 5)
+
 	a, b := tcpPair(t)
 
-	sa, err := pair.OpenStream(a, testHeaderAAD)
+	sa, err := pairA.OpenStream(a, testHeaderAAD)
 
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +261,7 @@ func TestStreamHeaderAADBound(t *testing.T) {
 	}
 
 	// The relay rewrote the header: the acceptor must use the tampered header.
-	sb, err := pair.AcceptStream(b, prefix, []byte("rewritten-header"))
+	sb, err := pairB.AcceptStream(b, prefix, []byte("rewritten-header"))
 
 	if err != nil {
 		t.Fatal(err)
@@ -263,15 +280,11 @@ func TestStreamHeaderAADBound(t *testing.T) {
 func testPair(t *testing.T) (*Pair, *Stream, *Stream) {
 	t.Helper()
 
-	pair, err := NewPair(bytes.Repeat([]byte{7}, 32))
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	pairA, pairB := newTestPairs(t, 7)
 
 	a, b := tcpPair(t)
 
-	sa, err := pair.OpenStream(a, testHeaderAAD)
+	sa, err := pairA.OpenStream(a, testHeaderAAD)
 
 	if err != nil {
 		t.Fatal(err)
@@ -283,13 +296,13 @@ func testPair(t *testing.T) (*Pair, *Stream, *Stream) {
 		t.Fatal(err)
 	}
 
-	sb, err := pair.AcceptStream(b, prefix, testHeaderAAD)
+	sb, err := pairB.AcceptStream(b, prefix, testHeaderAAD)
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return pair, sa, sb
+	return pairA, sa, sb
 }
 
 func TestStreamRoundTrip(t *testing.T) {
@@ -366,16 +379,12 @@ func TestStreamTruncationDetected(t *testing.T) {
 // TestStreamTamperDetected flips a ciphertext byte and expects an
 // authentication failure.
 func TestStreamTamperDetected(t *testing.T) {
-	pair, err := NewPair(bytes.Repeat([]byte{3}, 32))
-
-	if err != nil {
-		t.Fatal(err)
-	}
+	pairA, pairB := newTestPairs(t, 3)
 
 	// Build the encrypted stream in memory by sealing records through a
 	// buffer-backed writer.
 	rw := newMemDuplex()
-	sw, err := pair.OpenStream(rw, testHeaderAAD)
+	sw, err := pairA.OpenStream(rw, testHeaderAAD)
 
 	if err != nil {
 		t.Fatal(err)
@@ -394,9 +403,10 @@ func TestStreamTamperDetected(t *testing.T) {
 	// Flip a byte in the sealed region (after the prefix).
 	raw[len(raw)-1] ^= 0xff
 
-	sr, err := pair.AcceptStream(newBytesReadWriteCloser(raw), Prefix{
+	sr, err := pairB.AcceptStream(newBytesReadWriteCloser(raw), Prefix{
 		Version: Version,
-		ID:      pair.ID(),
+		ID:      pairB.ID(),
+		Seq:     sw.Prefix().Seq,
 		Salt:    sw.Prefix().Salt,
 	}, testHeaderAAD)
 
@@ -412,19 +422,15 @@ func TestStreamTamperDetected(t *testing.T) {
 // TestDatagramRejectsTamperedHeader proves the routing header is authenticated
 // as additional data.
 func TestDatagramRejectsTamperedHeader(t *testing.T) {
-	pair, err := NewPair(bytes.Repeat([]byte{9}, 32))
+	pairA, pairB := newTestPairs(t, 9)
+
+	sealed, err := pairA.SealDatagram([]byte("header-a"), []byte("payload"))
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	sealed, err := pair.SealDatagram([]byte("header-a"), []byte("payload"))
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := pair.OpenDatagram([]byte("header-b"), sealed); err == nil {
+	if _, err := pairB.OpenDatagram([]byte("header-b"), sealed); err == nil {
 		t.Fatal("a datagram with a modified routing header was accepted")
 	}
 }
@@ -433,8 +439,8 @@ func TestDatagramRejectsTamperedHeader(t *testing.T) {
 // cannot be opened by another (the server cannot replay a peer's datagram into
 // a different pair).
 func TestDatagramRejectsReplayByOtherPair(t *testing.T) {
-	p1, _ := NewPair(bytes.Repeat([]byte{1}, 32))
-	p2, _ := NewPair(bytes.Repeat([]byte{2}, 32))
+	p1, _ := newTestPairs(t, 1)
+	_, p2 := newTestPairs(t, 2)
 
 	sealed, err := p1.SealDatagram(nil, []byte("payload"))
 

@@ -257,10 +257,9 @@ func (a *App) openServiceURL(url string) {
 	}()
 }
 
-// loopbackURLHost reports whether host is a 127.0.0.0/8 loopback address.
-// Browser URLs are built from the peer addresses the server advertises in the
-// topology. Anything that is not a local loopback IP must never reach the OS
-// browser launcher.
+// loopbackURLHost reports whether host is a 127.0.0.0/8 loopback address
+// that is safe for a server-advertised peer: the host-localhost ranges
+// 127.0.0.0/24 and 127.0.1.0/24 are excluded, matching the listener guard.
 func loopbackURLHost(host string) bool {
 	ip := net.ParseIP(host)
 
@@ -270,27 +269,45 @@ func loopbackURLHost(host string) bool {
 
 	v4 := ip.To4()
 
-	return v4 != nil && v4[0] == 127
+	if v4 == nil || v4[0] != 127 {
+		return false
+	}
+
+	if v4.String() != host {
+		return false
+	}
+
+	if v4[1] == 0 && (v4[2] == 0 || v4[2] == 1) {
+		return false
+	}
+
+	return true
 }
 
 // peerServiceURL builds the browser URL of an HTTP service as seen from this
 // client: the service's browser port on the peer's local loopback IP. Own
 // services are an exception - this client binds no listener at its own peer
 // IP, so they are reached on 127.0.0.1. ok is false when the peer's address
-// is not a loopback IP. The caller then omits the browser button entirely
-// (the service row still shows its address text).
+// is not a safe mesh loopback IP or the port is invalid. The caller then omits
+// the browser button entirely (the service row still shows its address text).
 func peerServiceURL(peer protocol.Peer, svc protocol.Service, self string) (string, bool) {
-	host := peer.LocalIP
+	port := serviceBrowserPort(svc)
 
-	if host == "" || peer.ID == self {
-		host = "127.0.0.1"
+	if port < 1 || port > 65535 {
+		return "", false
 	}
+
+	if peer.ID == self {
+		return "http://127.0.0.1:" + strconv.Itoa(port) + "/", true
+	}
+
+	host := peer.LocalIP
 
 	if !loopbackURLHost(host) {
 		return "", false
 	}
 
-	return "http://" + host + ":" + strconv.Itoa(serviceBrowserPort(svc)) + "/", true
+	return "http://" + host + ":" + strconv.Itoa(port) + "/", true
 }
 
 // serviceBrowserPort returns the port a browser should open for a service:

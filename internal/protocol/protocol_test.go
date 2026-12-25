@@ -73,17 +73,20 @@ func TestDecodeTruncated(t *testing.T) {
 
 func TestAuthSignPayload(t *testing.T) {
 	nonce := bytes.Repeat([]byte("n"), 16)
+	binding := bytes.Repeat([]byte("b"), 32)
 
 	a := Auth{ClientName: "a", CreatedAt: 1234567890}
 
-	want := []byte("umbralink/auth/v2\x00")
+	want := []byte("umbralink/auth/v3\x00")
 	want = append(want, 0x00, 0x01) // length of "a"
 	want = append(want, 'a')
 	want = append(want, 0x00, 0x0a) // length of "1234567890"
 	want = append(want, []byte("1234567890")...)
+	want = append(want, 0x00, 32) // length of the TLS channel binding
+	want = append(want, binding...)
 	want = append(want, nonce...)
 
-	got := a.SignPayload(nonce)
+	got := a.SignPayload(nonce, binding)
 
 	if !bytes.Equal(got, want) {
 		t.Fatalf("SignPayload = %q, want %q", got, want)

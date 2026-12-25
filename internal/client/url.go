@@ -58,8 +58,20 @@ func ParseServerURL(text string) (host string, port int, path string, err error)
 		return "", 0, "", errors.New("URL must not contain a query or fragment")
 	}
 
-	// The host part of a URL is case-insensitive; store it lowercased.
-	host = strings.ToLower(u.Hostname())
+	// The host part of a URL is case-insensitive. Store it lowercased and
+	// without a trailing FQDN dot so the trust scope matches other spellings.
+	host = strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+
+	if host == "" {
+		return "", 0, "", errors.New("URL has no host")
+	}
+
+	// A numeric-only host that is not a valid canonical IP is ambiguous
+	// shorthand (for example 127.1 or 2130706433). Reject it rather than let
+	// the resolver expand it to a different address than the trust scope.
+	if isNumericHost(host) && net.ParseIP(host) == nil {
+		return "", 0, "", fmt.Errorf("host %q is not a canonical IP address", host)
+	}
 
 	if p := u.Port(); p != "" {
 		n, perr := strconv.Atoi(p)
@@ -87,6 +99,20 @@ func ParseServerURL(text string) (host string, port int, path string, err error)
 // hostLabelRe matches one DNS label: letters, digits and hyphens (no
 // leading/trailing hyphen), 1-63 characters.
 var hostLabelRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+func isNumericHost(host string) bool {
+	if host == "" {
+		return false
+	}
+
+	for i := 0; i < len(host); i++ {
+		if (host[i] < '0' || host[i] > '9') && host[i] != '.' {
+			return false
+		}
+	}
+
+	return true
+}
 
 // validateServerHost checks that host names a server we can dial: a valid IP
 // address (v4 or v6, optionally bracketed) or a hostname of dot-separated
@@ -125,6 +151,10 @@ func validateServerHost(host string) error {
 
 	if net.ParseIP(host) != nil {
 		return nil
+	}
+
+	if isNumericHost(host) {
+		return fmt.Errorf("host %q is not a canonical IP address", host)
 	}
 
 	for _, label := range strings.Split(host, ".") {

@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/zeront4e/umbralink/internal/config"
 	"github.com/zeront4e/umbralink/internal/security"
 	"github.com/zeront4e/umbralink/internal/server"
@@ -44,7 +46,7 @@ func runServerMain(args []string) {
 
 	configPath := fs.String("config", config.DefaultConfigPath, "path to the configuration file")
 	webui := fs.String("webui", server.DefaultWebUIListen, "management web UI listen address (default 127.0.0.1:7243, \"off\" to disable)")
-	webuiAllowExposed := fs.Bool("webui-allow-exposed", false, "allow a non-loopback web UI bind (plain HTTP; only behind a host-loopback port publish or firewall)")
+	webuiAllowExposed := fs.Bool("webui-allow-exposed", false, "allow a non-loopback web UI bind (plain HTTP. Only behind a host-loopback port publish or firewall)")
 
 	fs.Parse(args)
 
@@ -85,11 +87,18 @@ func runServerMain(args []string) {
 	}
 
 	if je := srv.JoinEndpoint(); je != "" {
-		fmt.Printf("Join endpoint for unregistered clients: %s (approve them in the web UI)\n", je)
+		if term.IsTerminal(int(os.Stdout.Fd())) {
+			fmt.Printf("Join endpoint for unregistered clients: %s (approve them in the web UI)\n", je)
+		} else {
+			// The join endpoint is a bearer secret: do not write it to
+			// persistent service/container logs. It is available in the
+			// authenticated web UI and in the configuration file.
+			fmt.Println("Join endpoint configured (not printed to non-interactive logs. View it in the authenticated web UI)")
+		}
 	}
 
 	if !strings.EqualFold(*webui, "off") {
-		fmt.Printf("Web UI: http://%s (a password is required; create one with \"umbralink server webui-secret\" if it is not configured)\n",
+		fmt.Printf("Web UI: http://%s (a password is required. Create one with \"umbralink server webui-secret\" if it is not configured)\n",
 			webuiDisplayAddr(*webui))
 	}
 
@@ -124,6 +133,11 @@ func runServerInit(args []string) {
 
 	cfg.Server.JoinPath = token
 
+	if err := cfg.Validate(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: invalid configuration: %v\n", err)
+		os.Exit(1)
+	}
+
 	if err := cfg.Save(*configPath); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -133,19 +147,19 @@ func runServerInit(args []string) {
 
 	// The management web UI only runs when a password file exists. Create one
 	// for a fresh install next to the config file so the server finds it
-	// regardless of its working directory (and print the password once; only
+	// regardless of its working directory (and print the password once. Only
 	// its hash is stored).
 	secretPath := filepath.Join(filepath.Dir(*configPath), server.WebuiSecretFileName)
 
 	if _, statErr := os.Stat(secretPath); statErr == nil {
-		fmt.Printf("\nWeb UI password file %s already exists; keeping it.\n", secretPath)
+		fmt.Printf("\nWeb UI password file %s already exists. Keeping it.\n", secretPath)
 	} else if secret, secErr := generateWebuiSecret(webuiSecretLength); secErr != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not generate a web UI password: %v\n", secErr)
 	} else if secErr := writeWebuiSecretFile(secretPath, secret); secErr != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not write %s: %v\n", secretPath, secErr)
 	} else {
 		fmt.Printf("\nWeb UI password (shown once - store it safely):\n\n  %s\n\n", secret)
-		fmt.Printf("The SHA-256 hash was written to %s (0600); any username works.\n", secretPath)
+		fmt.Printf("The SHA-256 hash was written to %s (0600). Any username works.\n", secretPath)
 	}
 
 	jeHost, jePort, jeErr := net.SplitHostPort(*listen)
@@ -181,7 +195,7 @@ func runServerClient(args []string) {
 
 	configPath := configFlag(rest)
 
-	// config is resolved via configFlag above; strip the token so the
+	// config is resolved via configFlag above. Strip the token so the
 	// subcommand flag parsers don't reject an undefined -config flag.
 	rest = stripConfigFlag(rest)
 

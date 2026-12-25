@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zeront4e/umbralink/internal/platform"
 	"github.com/zeront4e/umbralink/internal/protocol"
 	"github.com/zeront4e/umbralink/internal/security"
 )
@@ -73,8 +74,50 @@ func readFileLimited(path string, limit int64) ([]byte, error) {
 // location so the choice survives moving the data.
 const dataDirPointerName = "umbralink-data-dir"
 
+// checkPrivateDataDir verifies that an existing directory is owned by the
+// current user and is not group/other-writable. A missing directory is fine
+// (the stores create it 0700 on first save).
+func checkPrivateDataDir(dir string) error {
+	info, err := os.Stat(dir)
+
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a directory", dir)
+	}
+
+	owned, err := platform.UserOwned(dir)
+
+	if err != nil {
+		return fmt.Errorf("cannot verify %s: %w", dir, err)
+	}
+
+	if !owned {
+		return fmt.Errorf("%s is not owned by the current user", dir)
+	}
+
+	if info.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("%s is group/other-writable (mode %04o)", dir, info.Mode().Perm())
+	}
+
+	return nil
+}
+
 // DataDir returns the client data directory: the target recorded in the
-// pointer file when it is set, otherwise BaseDir (the default location).
+// pointer file when it is set and safe, otherwise BaseDir (the default
+// location).
+//
+// The pointer file and target are attacker-controlled local files on a shared
+// host, so the same ownership/permission chain the GUI validates is enforced
+// here for every caller (headless client, peers CLI, trust store): a foreign
+// default directory is refused, while a foreign or group/other-writable
+// pointer/target is ignored in favour of the default directory.
 func DataDir() (string, error) {
 	def, err := BaseDir()
 
@@ -82,16 +125,30 @@ func DataDir() (string, error) {
 		return "", err
 	}
 
-	data, err := os.ReadFile(filepath.Join(def, dataDirPointerName))
+	if err := checkPrivateDataDir(def); err != nil {
+		return "", fmt.Errorf("unsafe data directory: %w", err)
+	}
+
+	pointer := filepath.Join(def, dataDirPointerName)
+
+	data, err := os.ReadFile(pointer)
 
 	if err != nil {
 		return def, nil // no pointer (or unreadable) → the default location
+	}
+
+	if owned, err := platform.UserOwned(pointer); err != nil || !owned {
+		return def, nil // planted pointer → ignore it
 	}
 
 	dir := strings.TrimSpace(string(data))
 
 	if dir == "" || dir == def || !filepath.IsAbs(dir) {
 		return def, nil // unset or malformed → the default location
+	}
+
+	if err := checkPrivateDataDir(dir); err != nil {
+		return def, nil // foreign/unsafe target → ignore the pointer
 	}
 
 	return dir, nil
@@ -185,7 +242,7 @@ const (
 // mobile: an idle keep-alive session costs roughly 1-3 KB per minute (QUIC
 // keep-alive pings, the latency ping and the service-status refresh) plus a
 // radio wake-up every ~20 seconds. The idle power-saving cutoff is OFF by
-// default (a session the user set up should just stay up; the background cost
+// default (a session the user set up should just stay up. The background cost
 // is small), and the user can turn it on with a 10 minute window in the
 // Settings tab.
 const (
@@ -225,7 +282,7 @@ type Settings struct {
 	TrustIntroShown bool `json:"trust-intro-shown,omitempty"`
 	// KeepAlive enables reconnecting after a network drop and the background
 	// keep-alive (wake lock + foreground service on Android). Nil means the
-	// default (on); a pointer is used so a pre-existing settings.json without
+	// default (on). A pointer is used so a pre-existing settings.json without
 	// the field keeps the default instead of silently turning it off.
 	KeepAlive *bool `json:"keep-alive,omitempty"`
 	// IdleDisconnect disconnects after the idle timeout when no application
@@ -336,7 +393,7 @@ func (s Settings) LoggingEnabled() bool {
 }
 
 // LogMinLevel returns the configured minimum recorded log level (one of
-// "debug", "info", "warn", "error"; the default when unset).
+// "debug", "info", "warn", "error". The default when unset).
 func (s Settings) LogMinLevel() string {
 	switch s.LogLevel {
 	case "debug", "info", "warn", "error":

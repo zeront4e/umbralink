@@ -197,14 +197,23 @@ func (a *App) refreshSettingsTab() {
 
 		a.requireVerified = b
 
+		cl := a.cl
+		if cl == nil && a.keeper != nil {
+			cl = a.keeper.Session()
+		}
+
 		a.mu.Unlock()
+
+		if cl != nil {
+			cl.SetRequireVerified(b)
+		}
 
 		a.saveSettings()
 		a.rebuildServicesTab()
 	}
 
 	stackAdd(a.settingsBody, strict)
-	stackAdd(a.settingsBody, wrappingLabel("When enabled, tunnels to other clients are refused unless you have marked that peer's identity as verified in the Services tab. Applies to the next connection attempt."))
+	stackAdd(a.settingsBody, wrappingLabel("When enabled, tunnels to other clients are refused unless you have marked that peer's identity as verified in the Services tab. Applies immediately to the current connection and to future connections."))
 
 	if a.trust != nil {
 		stackAdd(a.settingsBody, fileRow("Peer verifications", a.trust.Path()))

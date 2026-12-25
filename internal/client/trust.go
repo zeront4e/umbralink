@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/zeront4e/umbralink/internal/security"
@@ -52,12 +53,30 @@ type PeerTrust struct {
 // Verified reports whether the record carries a manual verification.
 func (p PeerTrust) Verified() bool { return !p.VerifiedAt.IsZero() }
 
+// maxTrustEntries bounds the persisted trust store. A malicious server can
+// advertise an endless stream of fresh peer names. Without a cap each topology
+// update would grow trust.json and rewrite it synchronously.
+const maxTrustEntries = 4096
+
 // TrustStore persists peer verification decisions (trust.json in the client
 // data directory). It is safe for concurrent use.
 type TrustStore struct {
 	mu      sync.Mutex
 	path    string
 	entries map[string]PeerTrust // key: server + "\x00" + peer
+	epoch   atomic.Uint64
+}
+
+// Epoch returns a monotonically increasing counter bumped whenever a
+// verification decision changes (Verify/Forget). Peer managers capture it
+// before a pairing handshake and refuse to install a pair if it changed while
+// the handshake was in flight.
+func (t *TrustStore) Epoch() uint64 {
+	if t == nil {
+		return 0
+	}
+
+	return t.epoch.Load()
 }
 
 // NewTrustStore opens (or creates in memory) the trust store at path. An empty
@@ -164,6 +183,17 @@ func (t *TrustStore) saveLocked() error {
 	return writeFileAtomic(t.path, append(data, '\n'))
 }
 
+// canonicalTrustKey validates and canonicalizes a composite public key token.
+func canonicalTrustKey(key string) (string, string, bool) {
+	pub, err := security.ParsePublicKey(key)
+
+	if err != nil {
+		return "", "", false
+	}
+
+	return security.EncodePublicKey(pub), security.PublicKeyFingerprint(pub), true
+}
+
 // State returns the verification state for a peer advertising key.
 func (t *TrustStore) State(server, peer, key string) TrustState {
 	t.mu.Lock()
@@ -176,7 +206,7 @@ func (t *TrustStore) State(server, peer, key string) TrustState {
 		return TrustUnverified
 	}
 
-	if e.Key == key {
+	if canon, _, valid := canonicalTrustKey(key); valid && e.Key == canon {
 		return TrustVerified
 	}
 
@@ -212,7 +242,7 @@ func (t *TrustStore) ExpectedKey(server, peer, advertised string) (string, Trust
 		return advertised, TrustUnverified
 	}
 
-	if e.Key == advertised {
+	if canon, _, valid := canonicalTrustKey(advertised); valid && e.Key == canon {
 		return e.Key, TrustVerified
 	}
 
@@ -227,7 +257,7 @@ func (t *TrustStore) RecordSeen(server, peer, key string) {
 		return
 	}
 
-	fp, ok := fingerprintOf(key)
+	canon, fp, ok := canonicalTrustKey(key)
 
 	if !ok {
 		return
@@ -244,11 +274,15 @@ func (t *TrustStore) RecordSeen(server, peer, key string) {
 	e, exists := t.entries[k]
 
 	if !exists {
+		if len(t.entries) >= maxTrustEntries {
+			return
+		}
+
 		t.entries[k] = PeerTrust{
 			Server:      server,
 			Peer:        peer,
 			Fingerprint: fp,
-			Key:         key,
+			Key:         canon,
 			FirstSeen:   now,
 			LastSeen:    now,
 		}
@@ -260,8 +294,8 @@ func (t *TrustStore) RecordSeen(server, peer, key string) {
 
 	changed := false
 
-	if !e.Verified() && e.Key != key {
-		e.Key = key
+	if !e.Verified() && e.Key != canon {
+		e.Key = canon
 		e.Fingerprint = fp
 		changed = true
 	}
@@ -301,7 +335,7 @@ func (t *TrustStore) RecordSeenMany(server string, seen []PeerSeen, maxPeers int
 			continue
 		}
 
-		fp, ok := fingerprintOf(item.Key)
+		canon, fp, ok := canonicalTrustKey(item.Key)
 
 		if !ok {
 			continue
@@ -310,13 +344,13 @@ func (t *TrustStore) RecordSeenMany(server string, seen []PeerSeen, maxPeers int
 		k := trustKey(server, item.Peer)
 		e, exists := t.entries[k]
 
-		if !exists && maxPeers > 0 && added >= maxPeers {
+		if !exists && ((maxPeers > 0 && added >= maxPeers) || len(t.entries) >= maxTrustEntries) {
 			continue
 		}
 
 		if !exists {
 			t.entries[k] = PeerTrust{
-				Server: server, Peer: item.Peer, Fingerprint: fp, Key: item.Key,
+				Server: server, Peer: item.Peer, Fingerprint: fp, Key: canon,
 				FirstSeen: now, LastSeen: now,
 			}
 			changed = true
@@ -324,13 +358,17 @@ func (t *TrustStore) RecordSeenMany(server string, seen []PeerSeen, maxPeers int
 			continue
 		}
 
-		if !e.Verified() && e.Key != item.Key {
-			e.Key = item.Key
+		if !e.Verified() && e.Key != canon {
+			e.Key = canon
 			e.Fingerprint = fp
 			e.LastSeen = now
 			t.entries[k] = e
 			changed = true
+			continue
 		}
+
+		e.LastSeen = now
+		t.entries[k] = e
 	}
 
 	if changed {
@@ -340,7 +378,7 @@ func (t *TrustStore) RecordSeenMany(server string, seen []PeerSeen, maxPeers int
 
 // Verify marks the peer's current key as manually verified.
 func (t *TrustStore) Verify(server, peer, key string) error {
-	fp, ok := fingerprintOf(key)
+	canon, fp, ok := canonicalTrustKey(key)
 
 	if !ok {
 		return errors.New("cannot verify peer: invalid public key")
@@ -362,7 +400,7 @@ func (t *TrustStore) Verify(server, peer, key string) error {
 
 	e.Server = server
 	e.Peer = peer
-	e.Key = key
+	e.Key = canon
 	e.Fingerprint = fp
 	e.VerifiedAt = now
 	e.LastSeen = now
@@ -372,6 +410,8 @@ func (t *TrustStore) Verify(server, peer, key string) error {
 	}
 
 	t.entries[k] = e
+
+	t.epoch.Add(1)
 
 	return t.saveLocked()
 }
@@ -389,6 +429,8 @@ func (t *TrustStore) Forget(server, peer string) error {
 	}
 
 	delete(t.entries, k)
+
+	t.epoch.Add(1)
 
 	return t.saveLocked()
 }
@@ -416,15 +458,4 @@ func (t *TrustStore) Entries(server string) []PeerTrust {
 	})
 
 	return out
-}
-
-// fingerprintOf parses a composite key token and returns its fingerprint.
-func fingerprintOf(key string) (string, bool) {
-	pub, err := security.ParsePublicKey(key)
-
-	if err != nil {
-		return "", false
-	}
-
-	return security.PublicKeyFingerprint(pub), true
 }

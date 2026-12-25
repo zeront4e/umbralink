@@ -13,11 +13,16 @@ const MaxClickURLBytes = 2048
 // files or launch arbitrary Android components. They are never allowed as a
 // notification click target.
 var blockedClickSchemes = map[string]bool{
-	"javascript": true,
-	"data":       true,
-	"file":       true,
-	"vbscript":   true,
-	"intent":     true,
+	"javascript":  true,
+	"data":        true,
+	"file":        true,
+	"vbscript":    true,
+	"intent":      true,
+	"ms-msdt":     true,
+	"search-ms":   true,
+	"shell":       true,
+	"content":     true,
+	"android-app": true,
 }
 
 // ValidateClickURL checks a notification click target. An empty URL is valid

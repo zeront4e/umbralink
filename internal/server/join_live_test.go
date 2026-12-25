@@ -40,6 +40,13 @@ func TestPendingApprovalResultDelivered(t *testing.T) {
 	cfg := config.NewDefault()
 	cfg.Server.Listen = "127.0.0.1:" + strconv.Itoa(freeUDPPort(t))
 
+	token, err := config.NewJoinToken()
+	if err != nil {
+		t.Fatalf("join token: %v", err)
+	}
+
+	cfg.Server.JoinPath = token
+
 	s, err := New(Options{
 		Cfg:         cfg,
 		WebUIListen: "off",
@@ -77,6 +84,7 @@ func TestPendingApprovalResultDelivered(t *testing.T) {
 	cl := umbralclient.New(umbralclient.Options{
 		Host:     host,
 		Port:     port,
+		Path:     cfg.Server.EffectiveJoinPath(),
 		Identity: &umbralclient.Identity{Name: "alice", CreatedAt: kp.CreatedAt, PrivKey: kp.PrivateKey, PubKey: kp.PublicKey},
 		TLS:      tlsCfg,
 		Logger:   log.New(io.Discard, "", 0),
@@ -96,7 +104,7 @@ func TestPendingApprovalResultDelivered(t *testing.T) {
 		}
 
 		if time.Now().After(deadline) {
-			t.Fatalf("Connect never returned ErrAwaitingApproval; last error: %v", err)
+			t.Fatalf("Connect never returned ErrAwaitingApproval. Last error: %v", err)
 		}
 
 		time.Sleep(100 * time.Millisecond)

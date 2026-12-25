@@ -31,7 +31,9 @@
 	<permission android:name="io.umbralink.permission.INTERNAL"
 		android:protectionLevel="signature" />
 
-	<application android:label="umbralink">
+	<application android:label="umbralink"
+		android:allowBackup="false"
+		android:usesCleartextTraffic="false">
 		<!-- Android 16 (API 36) otherwise ignores screenOrientation and
 		     resizability restrictions on large screens. This app is
 		     portrait-only, so opt out using the documented platform property

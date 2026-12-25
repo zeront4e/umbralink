@@ -10,6 +10,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/zeront4e/umbralink/internal/security"
 )
 
 // Reconnection timing bounds. The first retry happens quickly (a short blip
@@ -73,6 +75,12 @@ func IsPermanentError(err error) bool {
 	}
 
 	if errors.Is(err, ErrAwaitingApproval) || errors.Is(err, ErrRejected) {
+		return true
+	}
+
+	var pinErr *security.PinMismatchError
+
+	if errors.As(err, &pinErr) {
 		return true
 	}
 
@@ -146,7 +154,7 @@ type KeeperOptions struct {
 // Keeper supervises a live session: it waits for the session to end and, when
 // the end was not intentional (idle power saving) and not permanent (auth
 // rejection), re-establishes it with bounded exponential backoff. The Keeper
-// owns no UI; the caller supplies Dial and observes KeeperCallbacks.
+// owns no UI. The caller supplies Dial and observes KeeperCallbacks.
 type Keeper struct {
 	opts KeeperOptions
 	log  *log.Logger
@@ -381,19 +389,21 @@ func (k *Keeper) run(cl *Client) {
 				continue
 			}
 
-			if k.isStopped() {
-				// The user stopped us while the dial was in flight: do not
-				// publish (and leak) the session we just established.
+			// Re-check stopped and install the session under one lock so a
+			// concurrent Stop cannot miss the session and leak it.
+			k.mu.Lock()
+
+			if k.stopped {
+				k.mu.Unlock()
 				ncl.Close()
 
 				return
 			}
 
-			attempt = 0
-
-			k.mu.Lock()
 			k.cl = ncl
 			k.mu.Unlock()
+
+			attempt = 0
 
 			if cb := k.opts.Callbacks.OnConnected; cb != nil {
 				cb(ncl)

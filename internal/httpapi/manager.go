@@ -42,7 +42,7 @@ type Manager struct {
 }
 
 // ManagerOptions configures a Manager. Empty paths keep state in memory (used
-// by tests); production hosts pass files in their own data/config directory.
+// by tests). Production hosts pass files in their own data/config directory.
 type ManagerOptions struct {
 	StorePath string
 	LogPath   string
@@ -99,7 +99,7 @@ func (m *Manager) Close() {
 }
 
 // Apply persists the desired listener settings and reconciles the live
-// listener. A new address is bound before the old listener is closed; a bind
+// listener. A new address is bound before the old listener is closed. A bind
 // failure keeps the old listener running and is reported in RuntimeStatus.
 func (m *Manager) Apply(settings Settings) error {
 	settings.ListenAddress = strings.TrimSpace(settings.ListenAddress)
@@ -144,10 +144,13 @@ func (m *Manager) Status() RuntimeStatus {
 
 	st := RuntimeStatus{Settings: m.store.SnapshotSettings(), Running: m.hasRunning}
 
-	st.LoopbackOnly = IsLoopbackAddress(st.Settings.ListenAddress)
-
+	// Report the exposure of the listener that is actually serving, not the
+	// desired settings: a failed rebind keeps the old listener running.
 	if m.hasRunning {
+		st.LoopbackOnly = IsLoopbackAddress(m.running.ListenAddress)
 		st.URL = m.running.BaseURL()
+	} else {
+		st.LoopbackOnly = IsLoopbackAddress(st.Settings.ListenAddress)
 	}
 
 	if m.listenErr != nil {
@@ -239,7 +242,7 @@ func (m *Manager) reconcileLocked(want Settings) {
 		m.listenErr = fmt.Errorf("listen on %s: %w", addr, err)
 
 		if m.logger != nil {
-			m.logger.Printf("HTTP API: %v; keeping %s", m.listenErr, m.runningDescriptionLocked())
+			m.logger.Printf("HTTP API: %v. Keeping %s", m.listenErr, m.runningDescriptionLocked())
 		}
 
 		return
@@ -352,9 +355,14 @@ func (m *Manager) accessLogMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		// r.URL.Path is the percent-decoded request path. A crafted path such
+		// as /%0aFAKE can inject newlines into line-based logs and the admin
+		// web UI log ring. Sanitize and cap it before storing/logging.
+		endpoint := sanitizeLogValue(r.URL.Path, 512)
+
 		entry := AccessEntry{
 			Time:       start.UTC(),
-			Endpoint:   r.URL.Path,
+			Endpoint:   endpoint,
 			Status:     rec.status,
 			DurationMS: time.Since(start).Milliseconds(),
 			Remote:     remoteHost(r.RemoteAddr),
@@ -370,7 +378,7 @@ func (m *Manager) accessLogMiddleware(next http.Handler) http.Handler {
 				tok = "-"
 			}
 
-			m.logger.Printf("HTTP API %s %s -> %d (%dms, token %s)", r.Method, entry.Endpoint, entry.Status, entry.DurationMS, tok)
+			m.logger.Printf("HTTP API %s %s -> %d (%dms, token %s)", sanitizeLogValue(r.Method, 32), entry.Endpoint, entry.Status, entry.DurationMS, sanitizeLogValue(tok, 64))
 		}
 	})
 }

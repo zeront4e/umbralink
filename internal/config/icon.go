@@ -94,10 +94,19 @@ func NormalizeIcon(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("icon source too large (%d > %d bytes)", len(data), MaxIconSourceBytes)
 	}
 
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 
 	if err != nil {
 		return nil, fmt.Errorf("icon is not a readable image: %w", err)
+	}
+
+	// Only the documented source formats are accepted. GUI builds register
+	// additional decoders (TIFF/BMP) through other packages. An explicit
+	// allow-list keeps untrusted announcement/icon input off those decoders.
+	switch format {
+	case "png", "jpeg", "gif", "webp":
+	default:
+		return nil, fmt.Errorf("icon format %q is not supported (want PNG, JPEG, GIF or WebP)", format)
 	}
 
 	if cfg.Width <= 0 || cfg.Height <= 0 {
@@ -158,6 +167,29 @@ func NormalizeIcon(data []byte) ([]byte, error) {
 func DownscalePNG(data []byte, maxBytes int) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("icon is empty")
+	}
+
+	if len(data) > MaxIconSourceBytes {
+		return nil, fmt.Errorf("icon source too large (%d > %d bytes)", len(data), MaxIconSourceBytes)
+	}
+
+	// Check the header dimensions before the full decode: a tiny compressed
+	// PNG can declare enormous dimensions and would otherwise allocate
+	// gigabytes inside png.Decode.
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+
+	if err != nil {
+		return nil, fmt.Errorf("icon is not a readable image: %w", err)
+	}
+
+	if format != "png" {
+		return nil, fmt.Errorf("icon is not a PNG (got %s)", format)
+	}
+
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > MaxIconSourceDimension || cfg.Height > MaxIconSourceDimension ||
+		cfg.Width*cfg.Height > MaxIconSourcePixels {
+		return nil, fmt.Errorf("icon dimensions %dx%d exceed the source limit", cfg.Width, cfg.Height)
 	}
 
 	src, err := png.Decode(bytes.NewReader(data))

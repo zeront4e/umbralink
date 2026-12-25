@@ -110,13 +110,17 @@ func decodeWAV(data []byte) ([]byte, error) {
 
 	for off := 12; off+8 <= len(data); {
 		id := string(data[off : off+4])
-		size := int(binary.LittleEndian.Uint32(data[off+4 : off+8]))
+		rawSize := binary.LittleEndian.Uint32(data[off+4 : off+8])
 		off += 8
 
-		if size < 0 || off+size > len(data) {
+		// Do the bounds arithmetic in uint64 and compare against the
+		// remaining length before converting to int: on 32-bit platforms
+		// int(rawSize) can be negative and off+size would wrap.
+		if uint64(rawSize) > uint64(len(data)-off) {
 			return nil, errors.New("invalid WAV: truncated chunk")
 		}
 
+		size := int(rawSize)
 		chunk := data[off : off+size]
 
 		switch id {
@@ -147,7 +151,7 @@ func decodeWAV(data []byte) ([]byte, error) {
 	}
 
 	if audioFormat != 1 && audioFormat != 3 {
-		return nil, fmt.Errorf("unsupported WAV encoding (format %d; use PCM or float)", audioFormat)
+		return nil, fmt.Errorf("unsupported WAV encoding (format %d. Use PCM or float)", audioFormat)
 	}
 
 	if audioFormat == 3 && bitsPerSampl != 32 {

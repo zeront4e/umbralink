@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zeront4e/umbralink/internal/security"
 )
@@ -43,7 +44,7 @@ func TestServiceConfigRejectsInvalidSound(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.Clients = []ClientConfig{{Name: "alice", LocalIP: "127.0.42.2", PublicKey: security.EncodePublicKey(kp.PublicKey)}}
+	f.Clients = []ClientConfig{{Name: "alice", LocalIP: "127.0.42.2", PublicKey: security.EncodePublicKey(kp.PublicKey), CreatedAt: time.Now()}}
 	f.Services = []ServiceConfig{{
 		Name:   "svc",
 		Owner:  "alice",

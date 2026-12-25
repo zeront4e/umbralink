@@ -199,8 +199,8 @@ func (s *serviceRequestStore) load() {
 			continue
 		}
 
-		if len(s.reqs) >= serviceRequestCap {
-			break
+		if len(s.reqs) >= serviceRequestCap || s.countOwnerLocked(r.Owner) >= serviceRequestPerOwnerCap {
+			continue
 		}
 
 		s.reqs[key] = r
@@ -375,7 +375,7 @@ func servicePortConflict(cfg *config.File, owner, service string, ports []protoc
 // SyncOwner reconciles the pending requests for owner with its latest
 // announcement. Services matching an existing configured service are dropped
 // from the store (they are already allowed); unconfigured announced services
-// are upserted; pending requests for services no longer announced by owner
+// are upserted. Pending requests for services no longer announced by owner
 // are removed. The returned slice reports the store's view for this owner.
 func (s *serviceRequestStore) SyncOwner(owner string, services []protocol.Service, cfg *config.File, now time.Time) {
 	s.mu.Lock()
@@ -477,7 +477,7 @@ func (s *serviceRequestStore) enforceIconBudgetLocked(owner string) {
 
 	sort.Strings(keys)
 
-	// Count the other owners' icons first; the current owner's icons are
+	// Count the other owners' icons first. The current owner's icons are
 	// trimmed when the budget is tight.
 	for _, key := range keys {
 		r := s.reqs[key]

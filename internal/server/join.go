@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,13 +40,30 @@ const (
 	joinIPWindow = time.Minute
 )
 
-// ipKey normalises a "host:port" remote address to its host (IP) part so the
-// per-IP budget is not split across ephemeral ports.
+// ipKey normalises a "host:port" remote address to a rate-limit key so the
+// per-IP budget is not split across ephemeral ports. IPv4-mapped IPv6
+// addresses are unmapped to IPv4, and IPv6 addresses are bucketed by /64 so a
+// privacy-address rotation within one subnet cannot bypass the caps.
 func ipKey(addr string) string {
-	if host, _, err := net.SplitHostPort(addr); err == nil {
-		return host
+	host := addr
+
+	if h, _, err := net.SplitHostPort(addr); err == nil {
+		host = h
 	}
-	return addr
+
+	host = strings.Trim(host, "[]")
+
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+
+		if ip.Is6() {
+			return netip.PrefixFrom(ip, 64).Masked().String()
+		}
+
+		return ip.String()
+	}
+
+	return host
 }
 
 // JoinRequest is one recorded, not-yet-approved join attempt: a client that
@@ -54,7 +73,7 @@ type JoinRequest struct {
 	// Fingerprint is the security.PublicKeyFingerprint of the public key;
 	// it is the stable identity of the request (and of the client's key).
 	Fingerprint string `json:"fingerprint"`
-	// Name is the client name the client signed with; approving the request
+	// Name is the client name the client signed with. Approving the request
 	// registers the client under this name.
 	Name string `json:"name"`
 	// PublicKey is the base64 Ed25519 public key.
@@ -83,7 +102,7 @@ type ipWindow struct {
 }
 
 // joinStore records join requests from unregistered clients. All access goes
-// through the mutex; the map is persisted to a JSON file next to the config
+// through the mutex. The map is persisted to a JSON file next to the config
 // (debounced, and flushed on Flush/Close).
 type joinStore struct {
 	mu         sync.Mutex
@@ -163,7 +182,15 @@ func (s *joinStore) load() {
 		return
 	}
 
+	if len(s.reqs) >= joinRequestCap {
+		return
+	}
+
 	for _, r := range out {
+		if len(s.reqs) >= joinRequestCap {
+			break
+		}
+
 		if r.Fingerprint == "" || r.Name == "" || r.PublicKey == "" {
 			continue
 		}
@@ -194,7 +221,7 @@ func (s *joinStore) load() {
 	}
 }
 
-// saveLocked persists the current set atomically (best effort; a failure
+// saveLocked persists the current set atomically (best effort. A failure
 // only means pending requests do not survive a restart). The caller must
 // hold s.mu.
 func (s *joinStore) saveLocked() {
@@ -252,7 +279,7 @@ func (s *joinStore) saveLocked() {
 }
 
 // Record adds or updates the join request for the key in auth and returns it.
-// Expired requests (older than expiry since last seen) are pruned first; when
+// Expired requests (older than expiry since last seen) are pruned first. When
 // the cap is reached, brand-new requests are refused (nil) rather than
 // evicting an existing pending request.
 func (s *joinStore) Record(auth protocol.Auth, source string, expiry time.Duration) *JoinRequest {
@@ -458,7 +485,8 @@ func (s *joinStore) List() []JoinRequest {
 	return out
 }
 
-// Get returns the pending request with the given fingerprint.
+// Get returns the pending request with the given fingerprint, pruning it if
+// it has already expired.
 func (s *joinStore) Get(fingerprint string) (JoinRequest, bool) {
 	s.mu.Lock()
 
@@ -466,7 +494,26 @@ func (s *joinStore) Get(fingerprint string) (JoinRequest, bool) {
 
 	r, ok := s.reqs[fingerprint]
 
-	return r, ok
+	if !ok {
+		return JoinRequest{}, false
+	}
+
+	if s.expiry > 0 && r.LastSeen.Add(s.expiry).Before(time.Now()) {
+		delete(s.reqs, fingerprint)
+
+		return JoinRequest{}, false
+	}
+
+	return r, true
+}
+
+// SetExpiry updates the expiry used by List/Get pruning after a config reload.
+func (s *joinStore) SetExpiry(d time.Duration) {
+	s.mu.Lock()
+
+	s.expiry = d
+
+	s.mu.Unlock()
 }
 
 // Remove deletes the pending request with the given fingerprint and

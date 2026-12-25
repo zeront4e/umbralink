@@ -27,7 +27,18 @@ type PeerInfo struct {
 func (c *Client) TrustStore() *TrustStore { return c.trust }
 
 // RequireVerified reports whether strict verification mode is on.
-func (c *Client) RequireVerified() bool { return c.opts.RequireVerified }
+func (c *Client) RequireVerified() bool { return c.requireVerified.Load() }
+
+// SetRequireVerified changes strict verification mode for the live session.
+// Enabling it immediately drops every pairing whose peer is not verified, so
+// the setting cannot be bypassed until the next reconnect.
+func (c *Client) SetRequireVerified(on bool) {
+	c.requireVerified.Store(on)
+
+	if on && c.peers != nil {
+		c.peers.enforceStrict()
+	}
+}
 
 // PeerInfos returns every client peer in the current topology, excluding this
 // client itself, sorted by name.

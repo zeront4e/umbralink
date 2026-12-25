@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -150,6 +151,11 @@ func loadState(path string) (persistedState, error) {
 		return persistedState{}, fmt.Errorf("http API state: %w", err)
 	}
 
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return persistedState{}, errors.New("http API state: trailing data after state object")
+	}
+
 	if st.Version != stateVersion {
 		return persistedState{}, fmt.Errorf("http API state: unsupported version %d", st.Version)
 	}
@@ -173,8 +179,16 @@ func loadState(path string) (persistedState, error) {
 	seen := make(map[string]bool, len(st.Tokens))
 
 	for _, tok := range st.Tokens {
-		if tok.ID == "" || seen[tok.ID] {
-			return persistedState{}, errors.New("http API state: invalid or duplicate token id")
+		if len(tok.ID) != 16 {
+			return persistedState{}, errors.New("http API state: invalid token id")
+		}
+
+		if _, err := hex.DecodeString(tok.ID); err != nil {
+			return persistedState{}, errors.New("http API state: invalid token id")
+		}
+
+		if seen[tok.ID] {
+			return persistedState{}, errors.New("http API state: duplicate token id")
 		}
 
 		seen[tok.ID] = true

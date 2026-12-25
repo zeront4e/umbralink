@@ -12,7 +12,7 @@ import (
 var ErrIdleTimeout = errors.New("disconnected after idle timeout")
 
 // idleCheckFloor is the shortest sleep of the idle watchdog. Short idle
-// timeouts (mostly tests) still work; the floor just avoids a busy loop.
+// timeouts (mostly tests) still work. The floor just avoids a busy loop.
 const idleCheckFloor = 100 * time.Millisecond
 
 // TouchActivity records real session activity: a tunneled connection opened,
@@ -48,7 +48,7 @@ func (c *Client) IdleTimeout() time.Duration {
 
 // SetIdleTimeout changes the idle timeout at runtime. Zero suspends the
 // watchdog (the GUI calls this while the app is in the foreground, where power
-// saving is not wanted); enabling it again starts a fresh countdown, so
+// saving is not wanted). Enabling it again starts a fresh countdown, so
 // backgrounding the app always grants the full timeout. Safe from any
 // goroutine.
 func (c *Client) SetIdleTimeout(d time.Duration) {
@@ -106,11 +106,15 @@ func (c *Client) idleWatchLoop() {
 
 		last := c.LastActivity()
 
-		var idle time.Duration
-
-		if !last.IsZero() {
-			idle = time.Since(last)
+		if last.IsZero() {
+			// Start the idle clock when the watchdog starts if no activity
+			// timestamp exists yet. Otherwise the zero value would disable
+			// the timeout forever.
+			c.TouchActivity()
+			last = c.LastActivity()
 		}
+
+		idle := time.Since(last)
 
 		if idle >= timeout {
 			if c.ActiveTunnels() > 0 {
@@ -122,7 +126,7 @@ func (c *Client) idleWatchLoop() {
 				continue
 			}
 
-			c.log.Printf("idle: no tunnel activity for %s and no open tunnel; disconnecting to save power",
+			c.log.Printf("idle: no tunnel activity for %s and no open tunnel. Disconnecting to save power",
 				idle.Round(time.Second))
 
 			c.teardown(ErrIdleTimeout)

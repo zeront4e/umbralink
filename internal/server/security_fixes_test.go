@@ -294,8 +294,8 @@ func TestAuditFixCanReportStatus(t *testing.T) {
 		want   bool
 	}{
 		{"owner reports its own service", "alice", st("alice", "api"), true},
-		{"owner reports an unknown service of itself", "alice", st("alice", "nope"), true},
-		{"server reports its own status", serverName, st(serverName, "anything"), true},
+		{"owner reports an unknown service of itself", "alice", st("alice", "nope"), false},
+		{"server reports an unknown service", serverName, st(serverName, "anything"), false},
 		{"announced service reported by its owner", "bob", st("bob", "dns"), true},
 		{"foreign client spoofing another peer's service", "bob", st("alice", "api"), false},
 		{"foreign client spoofing an announced service", "alice", st("bob", "dns"), false},

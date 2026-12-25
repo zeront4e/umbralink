@@ -149,7 +149,7 @@ func TestAuditQRImportValidatesHostAndPin(t *testing.T) {
 		t.Error("import dialog does not warn that the QR's pin becomes the trust anchor")
 	}
 
-	// A malformed pin is rejected inline; nothing is saved.
+	// A malformed pin is rejected inline. Nothing is saved.
 	test.Type(textEntry, `{"app":"umbralink","host":"vpn.example.org","pin":"not-a-hash"}`)
 
 	test.Tap(useText)
@@ -165,7 +165,7 @@ func TestAuditQRImportValidatesHostAndPin(t *testing.T) {
 	}
 
 	// A malformed host is rejected inline as well (ParseQRServer validates
-	// the host now; the UI re-checks it as defense in depth). The property
+	// the host now. The UI re-checks it as defense in depth). The property
 	// under test is that nothing is imported.
 	textEntry.SetText(`{"app":"umbralink","host":"bad host!"}`)
 
@@ -273,7 +273,7 @@ func TestAuditPeerServiceURLLoopbackOnly(t *testing.T) {
 	// Anything that is not a loopback IPv4 address never builds a URL.
 	for _, ip := range []string{
 		"0.0.0.0", "1.1.1.1", "10.0.0.5", "128.0.0.1", "256.1.1.1",
-		"example.com", "::1", "not-an-ip",
+		"example.com", "::1", "not-an-ip", "127.0.0.1", "127.0.0.2", "127.0.1.1",
 	} {
 		if _, ok := peerServiceURL(protocol.Peer{ID: "a", LocalIP: ip}, svc, "self"); ok {
 			t.Errorf("LocalIP %q built a browser URL", ip)
@@ -290,7 +290,7 @@ func TestAuditServiceRowOmitsBrowserButtonForNonLoopback(t *testing.T) {
 	svc := protocol.Service{Name: "web", HTTP: true,
 		Ports: []protocol.ServicePort{{Port: 8080, Protocol: "tcp"}}}
 
-	// Every row has the per-service Notifications button; the loopback HTTP
+	// Every row has the per-service Notifications button. The loopback HTTP
 	// row additionally gets the browser button, while the non-loopback row
 	// must not get one.
 	row := a.serviceRow(protocol.Peer{ID: "a", LocalIP: "127.0.42.5"}, svc, map[string]bool{}, "self")
@@ -302,7 +302,7 @@ func TestAuditServiceRowOmitsBrowserButtonForNonLoopback(t *testing.T) {
 	row = a.serviceRow(protocol.Peer{ID: "a", LocalIP: "10.0.0.5"}, svc, map[string]bool{}, "self")
 
 	if n := auditCountButtons(row); n != 1 {
-		t.Fatalf("non-loopback row has %d buttons, want 1 (notifications only; no browser button)", n)
+		t.Fatalf("non-loopback row has %d buttons, want 1 (notifications only. No browser button)", n)
 	}
 }
 

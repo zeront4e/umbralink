@@ -184,7 +184,7 @@ func (s *Server) handleWebUIServiceAccept(w http.ResponseWriter, r *http.Request
 	}
 
 	s.serviceRequests.Remove(req.Owner, req.Service)
-	s.reload()
+	s.reloadLocked()
 	s.log.Printf("web UI: accepted service configuration request %q for %q", req.Service, req.Owner)
 
 	writeWebuiJSON(w, map[string]any{"ok": true})
@@ -204,12 +204,21 @@ func (s *Server) handleWebUIServiceReject(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if _, found := s.serviceRequests.Get(ref.Owner, ref.Service); !found {
+	// Serialize with accept so a reject cannot race an in-flight approval.
+	configWriteMu.Lock()
+
+	_, found := s.serviceRequests.Get(ref.Owner, ref.Service)
+	if found {
+		s.serviceRequests.Remove(ref.Owner, ref.Service)
+	}
+
+	configWriteMu.Unlock()
+
+	if !found {
 		writeWebuiError(w, http.StatusNotFound, "no such service request")
 		return
 	}
 
-	s.serviceRequests.Remove(ref.Owner, ref.Service)
 	s.sendServiceConfigStatusToOwner(ref.Owner)
 	s.log.Printf("web UI: rejected service configuration request %q for %q", ref.Service, ref.Owner)
 

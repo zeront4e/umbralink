@@ -95,7 +95,7 @@ func TestVerifyPeerKeyPinsExactKey(t *testing.T) {
 	c := newTestClient(t, "server", top)
 
 	// The user compared keyA (e.g. from an earlier topology snapshot) and
-	// confirms; keyB is what is advertised now.
+	// confirms. KeyB is what is advertised now.
 	if err := c.VerifyPeerKey("bob", keyA); err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +154,8 @@ func TestServerScopeNormalized(t *testing.T) {
 		{"vpn.example.com", 0, "vpn.example.com:8443"},
 		{"::1", 8443, "[::1]:8443"},
 		{"0:0:0:0:0:0:0:1", 8443, "[::1]:8443"},
+		{"[::1]", 8443, "[::1]:8443"},
+		{"VPN.Example.COM.", 8443, "vpn.example.com:8443"},
 		{"127.0.0.1", 9000, "127.0.0.1:9000"},
 	}
 

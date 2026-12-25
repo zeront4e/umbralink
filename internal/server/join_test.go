@@ -23,7 +23,7 @@ func makeJoinAuth(t *testing.T, kp security.KeyPair, name string) protocol.Auth 
 		CreatedAt:  createdAt,
 	}
 
-	sig, err := security.Sign(kp.PrivateKey, auth.SignPayload(nonce[:]))
+	sig, err := security.Sign(kp.PrivateKey, auth.SignPayload(nonce[:], testAuthBinding))
 
 	if err != nil {
 		t.Fatalf("sign: %v", err)
@@ -98,7 +98,7 @@ func TestJoinStorePersistence(t *testing.T) {
 
 	st.Record(makeJoinAuth(t, kp, "bob"), "10.0.0.1:1000", time.Hour)
 
-	st.Flush() // persistence is debounced; force it before reloading
+	st.Flush() // persistence is debounced. Force it before reloading
 
 	// A fresh store at the same path must see the recorded request.
 	st2 := newJoinStore(path)

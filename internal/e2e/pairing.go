@@ -17,14 +17,14 @@ import (
 // Pairing handshake parameters.
 const (
 	// PairingALPN is the ALPN protocol of the pairing TLS session.
-	PairingALPN = "umbralink-e2e/1"
+	PairingALPN = "umbralink-e2e/2"
 
 	// PairingTimeout bounds one pairing handshake, including the identity
 	// frame exchange.
 	PairingTimeout = 15 * time.Second
 
 	// identityCertValidity is how long the ephemeral identity certificate is
-	// valid; it is generated per handshake, never stored.
+	// valid. It is generated per handshake, never stored.
 	identityCertValidity = time.Hour
 
 	// maxIdentityFrame caps the peer identity frame.
@@ -32,12 +32,12 @@ const (
 )
 
 // Exporter label and context. Both peers must compute exactly the same
-// exporter; it binds the entire TLS handshake transcript (including both
+// exporter. It binds the entire TLS handshake transcript (including both
 // certificates and the hybrid key exchange).
 const (
-	exporterLabel   = "umbralink-e2e-v1"
-	exporterCtxBase = "umbralink/e2e/handshake/v1\x00"
-	peerAuthPrefix  = "umbralink/e2e/peer-auth/v1\x00"
+	exporterLabel   = "umbralink-e2e-v2"
+	exporterCtxBase = "umbralink/e2e/handshake/v2\x00"
+	peerAuthPrefix  = "umbralink/e2e/peer-auth/v2\x00"
 )
 
 // Identity is the local endpoint's composite identity key.
@@ -147,12 +147,24 @@ func runPairing(ctx context.Context, raw net.Conn, me *Identity, cfg *tls.Config
 
 	state := conn.ConnectionState()
 
-	// Fail closed unless the pairing handshake used a hybrid post-quantum
-	// group (its exporter is the E2E root secret).
+	// Fail closed unless the pairing handshake used the expected ALPN and a
+	// hybrid post-quantum group (its exporter is the E2E root secret).
+	if state.NegotiatedProtocol != PairingALPN {
+		_ = conn.Close()
+
+		return nil, fmt.Errorf("e2e: pairing negotiated unexpected ALPN %q", state.NegotiatedProtocol)
+	}
+
 	if !security.IsHybridCurve(state.CurveID) {
 		_ = conn.Close()
 
 		return nil, fmt.Errorf("e2e: pairing negotiated a non-hybrid key exchange group %s", state.CurveID)
+	}
+
+	if len(initiatorName) > 0xffff || len(responderName) > 0xffff || len(me.Name) > 0xffff {
+		_ = conn.Close()
+
+		return nil, errors.New("e2e: peer name is too long for the pairing transcript")
 	}
 
 	exporter, err := state.ExportKeyingMaterial(exporterLabel, exporterContext(initiatorName, responderName), 32)
@@ -163,7 +175,12 @@ func runPairing(ctx context.Context, raw net.Conn, me *Identity, cfg *tls.Config
 		return nil, fmt.Errorf("e2e: export pairing secret: %w", err)
 	}
 
-	pair, err := NewPair(exporter)
+	role := RoleInitiator
+	if serverSide {
+		role = RoleResponder
+	}
+
+	pair, err := NewPair(exporter, role)
 
 	if err != nil {
 		_ = conn.Close()
@@ -217,7 +234,7 @@ func runPairing(ctx context.Context, raw net.Conn, me *Identity, cfg *tls.Config
 	}
 
 	// The handshake is complete. Closing the pairing stream also releases the
-	// relay's pairing slot; the derived keys stay valid.
+	// relay's pairing slot. The derived keys stay valid.
 	_ = conn.Close()
 
 	if err := verifyIdentityFrame(peerFrame, peerName, peerPub, sigPayload); err != nil {
@@ -228,7 +245,8 @@ func runPairing(ctx context.Context, raw net.Conn, me *Identity, cfg *tls.Config
 }
 
 // appendName appends a length-prefixed name (2-byte big-endian length), so
-// distinct names can never be spliced into the same byte string.
+// distinct names can never be spliced into the same byte string. runPairing
+// validates that every name fits in 16 bits before building a transcript.
 func appendName(dst []byte, name string) []byte {
 	var n [2]byte
 

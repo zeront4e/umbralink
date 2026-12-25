@@ -13,6 +13,11 @@ import (
 // for the web UI (GET /api/logs).
 const webuiLogCapacity = 1000
 
+// webuiLogMaxLineBytes caps one retained log line. Pre-authentication errors
+// can embed attacker-controlled text (for example an oversized HTTP method);
+// without a per-line cap a single request could retain a megabyte in the ring.
+const webuiLogMaxLineBytes = 2048
+
 // logRing keeps the most recent log lines in a fixed-size ring so the web UI
 // can show recent server output regardless of where the process's output
 // ends up (journal, file, terminal, ...). It is an io.Writer: lines are
@@ -36,32 +41,39 @@ func newLogRing(n int) *logRing {
 
 // Write implements io.Writer.
 func (r *logRing) Write(p []byte) (int, error) {
-	data := r.tail + string(p)
-
 	r.mu.Lock()
 
 	defer r.mu.Unlock()
 
-	idx := strings.LastIndexByte(data, '\n')
+	data := r.tail + string(p)
 
-	if idx < 0 {
-		r.tail = data
-		return len(p), nil
-	}
+	for {
+		idx := strings.IndexByte(data, '\n')
 
-	r.tail = data[idx+1:]
+		if idx < 0 {
+			if len(data) > webuiLogMaxLineBytes {
+				data = data[:webuiLogMaxLineBytes]
+			}
 
-	for _, line := range strings.Split(data[:idx], "\n") {
-		if line == "" {
-			continue
+			r.tail = data
+
+			return len(p), nil
 		}
 
-		r.lines[r.pos] = line
-		r.pos = (r.pos + 1) % len(r.lines)
-		r.total++
-	}
+		line := data[:idx]
 
-	return len(p), nil
+		if len(line) > webuiLogMaxLineBytes {
+			line = line[:webuiLogMaxLineBytes]
+		}
+
+		if line != "" {
+			r.lines[r.pos] = line
+			r.pos = (r.pos + 1) % len(r.lines)
+			r.total++
+		}
+
+		data = data[idx+1:]
+	}
 }
 
 // Lines returns up to the last max lines in oldest-first order. max <= 0

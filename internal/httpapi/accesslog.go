@@ -14,7 +14,7 @@ import (
 const (
 	// accessLogCapacity is the in-memory number of most-recent entries.
 	accessLogCapacity = 2000
-	// accessLogMaxBytes bounds each JSON-lines file; one rotated generation
+	// accessLogMaxBytes bounds each JSON-lines file. One rotated generation
 	// is kept beside it, so disk use is at most roughly twice this value.
 	accessLogMaxBytes = 2 << 20
 	// DefaultAccessLogLimit is the default number returned to the UI.
@@ -46,7 +46,7 @@ type AccessLog struct {
 }
 
 // OpenAccessLog opens path (empty means memory only), loading its recent
-// entries. A missing file is fine; an unreadable file is reported but does
+// entries. A missing file is fine. An unreadable file is reported but does
 // not prevent the API from operating.
 func OpenAccessLog(path string) *AccessLog {
 	l := &AccessLog{path: path}
@@ -278,6 +278,40 @@ func (l *AccessLog) Close() {
 
 		l.file = nil
 	}
+}
+
+// sanitizeLogValue caps attacker-influenced text and replaces control
+// characters so it cannot forge line-based log entries.
+func sanitizeLogValue(s string, maxBytes int) string {
+	if maxBytes > 0 && len(s) > maxBytes {
+		s = s[:maxBytes]
+	}
+
+	needs := false
+
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c < 0x20 || c == 0x7f {
+			needs = true
+
+			break
+		}
+	}
+
+	if !needs {
+		return s
+	}
+
+	out := make([]byte, len(s))
+
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c < 0x20 || c == 0x7f {
+			out[i] = '?'
+		} else {
+			out[i] = s[i]
+		}
+	}
+
+	return string(out)
 }
 
 func remoteHost(remoteAddr string) string {

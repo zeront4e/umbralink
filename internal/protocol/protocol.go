@@ -19,7 +19,7 @@
 //
 //   - TCP: one fresh WebTransport stream per tunneled connection. The first
 //     bytes are a data-plane header (see DataHeader) identifying the target
-//     peer, port and protocol; everything after is raw connection payload.
+//     peer, port and protocol. Everything after is raw connection payload.
 //   - UDP: QUIC datagrams carrying the same header followed by one datagram
 //     payload each.
 //
@@ -38,10 +38,13 @@ import (
 
 const (
 	// AppProtocol is the negotiated WebTransport application protocol identifier.
-	// Version 3 introduces composite (Ed25519 + ML-DSA-65) identities and
-	// end-to-end encrypted client-to-client traffic. It is deliberately
-	// incompatible with version 2: there is no plaintext fallback.
-	AppProtocol = "umbralink/3"
+	// Version 4 adds TLS channel binding to the client authentication signature
+	// (preventing a malicious server from relaying a client's signature to a
+	// different server). Version 3 introduced composite (Ed25519 + ML-DSA-65)
+	// identities and end-to-end encrypted client-to-client traffic. It is
+	// deliberately incompatible with older versions: there is no plaintext or
+	// unbound-auth fallback.
+	AppProtocol = "umbralink/4"
 	// DefaultPort is the port used when a server entry does not specify one.
 	DefaultPort = 8443
 	// DefaultPath is the HTTP path that upgrades to WebTransport.
@@ -55,7 +58,7 @@ type Type uint8
 const (
 	// TypeHello is sent by the client when it opens the control stream.
 	TypeHello Type = 1
-	// TypeHelloAck is the server's acknowledgement; carries a fresh nonce.
+	// TypeHelloAck is the server's acknowledgement. Carries a fresh nonce.
 	TypeHelloAck Type = 2
 	// TypeAuth is the client's signature-based authentication message.
 	TypeAuth Type = 3
@@ -74,7 +77,7 @@ const (
 	TypePing Type = 8
 	// TypePong mirrors a ping's sequence number.
 	TypePong Type = 9
-	// TypeErr signals a protocol-level error; payload is a human-readable string.
+	// TypeErr signals a protocol-level error. Payload is a human-readable string.
 	TypeErr Type = 10
 	// TypeServiceNotify is sent by a client to the server to request a
 	// notification for one of the services it exposes.
@@ -97,6 +100,11 @@ const (
 	// MaxPayload is the maximum accepted control payload size in bytes (4 MiB,
 	// leaves room for embedded icons inside topologies).
 	MaxPayload = 4 << 20
+	// MaxAuthPayload bounds the pre-authentication Hello/Auth frames. The
+	// largest legitimate Auth frame (composite public key + signature tokens)
+	// is well under 16 KiB. A 4 MiB pre-auth frame would let an unauthenticated
+	// peer force a multi-megabyte allocation per connection.
+	MaxAuthPayload = 64 << 10
 	// MaxNameLen is the maximum length of a peer name in data-plane headers.
 	MaxNameLen = 64
 )
@@ -139,12 +147,15 @@ const CapabilityServiceConfigRequests = "service-config-requests"
 //
 // The client signs the payload
 //
-//	"umbralink/auth/v2\x00" + <2-byte len><clientName> + <2-byte len><created (unix seconds, decimal)> + nonce
+//	"umbralink/auth/v3\x00" + <2-byte len><clientName> + <2-byte len><created (unix seconds, decimal)> + <2-byte len><channelBinding> + nonce
 //
 // with its composite (Ed25519 + ML-DSA-65) private key, where nonce is the
-// 16-byte nonce from the server's HelloAck. The server verifies both signature
-// halves against the configured composite public key and enforces the key's
-// age limit.
+// 16-byte nonce from the server's HelloAck and channelBinding is derived from
+// the TLS connection's exporter (see security.AuthChannelBinding). The server
+// verifies both signature halves against the configured composite public key
+// and enforces the key's age limit. Binding the signature to the TLS channel
+// prevents a malicious server from relaying a client's signature to another
+// server the client is registered on.
 type Auth struct {
 	ClientName string `json:"name"`
 	// PublicKey is the composite public key token
@@ -153,21 +164,29 @@ type Auth struct {
 	PublicKey string `json:"pub"`
 	// CreatedAt is the unix timestamp (seconds) when the keypair was created.
 	CreatedAt int64 `json:"created"`
-	// Signature is the composite signature token over SignPayload(nonce).
+	// Signature is the composite signature token over SignPayload(nonce, binding).
 	Signature string `json:"sig"`
 }
 
-// SignPayload returns the exact byte string this Auth message signs. The name
-// and the decimal creation time are length-prefixed (2-byte big-endian) rather
-// than delimited, so distinct values can never be spliced into the same bytes.
-func (a Auth) SignPayload(nonce []byte) []byte {
+// SignPayload returns the exact byte string this Auth message signs. The name,
+// decimal creation time and channel binding are length-prefixed (2-byte
+// big-endian) rather than delimited, so distinct values can never be spliced
+// into the same bytes.
+func (a Auth) SignPayload(nonce, channelBinding []byte) []byte {
 	created := strconv.FormatInt(a.CreatedAt, 10)
 
-	out := make([]byte, 0, len(authPayloadPrefix)+2+len(a.ClientName)+2+len(created)+len(nonce))
+	// The length prefixes are 16-bit. Reject oversized fields rather than
+	// silently truncating their length and creating an ambiguous transcript.
+	if len(a.ClientName) > 0xffff || len(created) > 0xffff || len(channelBinding) > 0xffff {
+		return nil
+	}
+
+	out := make([]byte, 0, len(authPayloadPrefix)+2+len(a.ClientName)+2+len(created)+2+len(channelBinding)+len(nonce))
 
 	out = append(out, authPayloadPrefix...)
 	out = appendLengthPrefixed(out, a.ClientName)
 	out = appendLengthPrefixed(out, created)
+	out = appendLengthPrefixed(out, string(channelBinding))
 	out = append(out, nonce...)
 
 	return out
@@ -186,7 +205,7 @@ func appendLengthPrefixed(dst []byte, s string) []byte {
 
 // authPayloadPrefix domain-separates the authentication signature from every
 // other signature this application produces with the same identity key.
-const authPayloadPrefix = "umbralink/auth/v2\x00"
+const authPayloadPrefix = "umbralink/auth/v3\x00"
 
 // AuthResult is the server's answer to Auth.
 type AuthResult struct {
@@ -284,6 +303,7 @@ const (
 	NotificationErrServiceNotFound    = "service-not-found"
 	NotificationErrInvalidRestriction = "invalid-restriction"
 	NotificationErrTooLarge           = "notification-too-large"
+	NotificationErrRateLimited        = "rate-limited"
 )
 
 // ServiceNotification is delivered by the server to each authorized recipient.
@@ -542,8 +562,19 @@ func Encode(w io.Writer, t Type, data []byte) error {
 	return nil
 }
 
-// Decode reads a single framed message from r.
+// Decode reads a single framed message from r, bounded by MaxPayload.
 func Decode(r io.Reader) (Envelope, error) {
+	return DecodeLimited(r, MaxPayload)
+}
+
+// DecodeLimited reads a single framed message from r, rejecting payloads
+// larger than max before allocating the payload buffer. A max above MaxPayload
+// is clamped to MaxPayload.
+func DecodeLimited(r io.Reader, max int) (Envelope, error) {
+	if max <= 0 || max > MaxPayload {
+		max = MaxPayload
+	}
+
 	hdr := make([]byte, HeaderSize)
 
 	if _, err := io.ReadFull(r, hdr); err != nil {
@@ -553,7 +584,7 @@ func Decode(r io.Reader) (Envelope, error) {
 	t := Type(hdr[0])
 	n := binary.BigEndian.Uint32(hdr[1:HeaderSize])
 
-	if n > MaxPayload {
+	if n > uint32(max) {
 		return Envelope{}, ErrPayloadTooBig
 	}
 

@@ -37,7 +37,7 @@ import (
 // request was recorded and an admin must approve it before the client can
 // connect. Connect actually returns an *awaitingApprovalError (which wraps
 // this sentinel) carrying the client's short key-id so it can be told to
-// the admin out-of-band; AwaitingKeyID extracts it.
+// the admin out-of-band. AwaitingKeyID extracts it.
 var ErrAwaitingApproval = errors.New("awaiting admin approval")
 
 // ErrRejected is returned (directly or wrapped) when the server refused this
@@ -48,7 +48,7 @@ var ErrAwaitingApproval = errors.New("awaiting admin approval")
 var ErrRejected = errors.New("server rejected the client")
 
 // awaitingApprovalError is the concrete error Connect returns for
-// ErrAwaitingApproval; it carries the client's short key-id.
+// ErrAwaitingApproval. It carries the client's short key-id.
 type awaitingApprovalError struct {
 	keyID string
 }
@@ -177,7 +177,7 @@ type Client struct {
 	dialed atomic.Bool
 
 	// Activity bookkeeping for the idle watchdog (see activity.go). The
-	// timestamps are Unix nanoseconds; activeTunnels counts relays currently
+	// timestamps are Unix nanoseconds. ActiveTunnels counts relays currently
 	// carrying traffic (accepted local connections and incoming peer
 	// streams), so an open tunnel keeps the session alive.
 	activityLast  atomic.Int64
@@ -200,7 +200,7 @@ type Client struct {
 
 	// serverName is the server's own peer name, learned from the
 	// TLS-authenticated AuthResult (see protocol.AuthResult.ServerName). It is
-	// the only peer a client may talk to in plaintext; every other peer is
+	// the only peer a client may talk to in plaintext. Every other peer is
 	// reached end-to-end. Guarded by mu.
 	serverName string
 
@@ -213,7 +213,7 @@ type Client struct {
 	pendingPings map[string]time.Time
 	lastRTT      atomic.Int64 // nanoseconds
 	// lastControl is when the last control-plane message was received (Unix
-	// nanoseconds; the handshake completion counts as one). pingLoop compares
+	// nanoseconds. The handshake completion counts as one). pingLoop compares
 	// it against the ping cadence to detect a session whose QUIC transport is
 	// still alive but whose control stream stopped responding (a "zombie"
 	// session: stale topology/status in the UI, tunnels that go nowhere).
@@ -231,8 +231,47 @@ type Client struct {
 	trust     *TrustStore
 	trustErr  error
 
+	// requireVerified is the live strict-mode flag. Options.RequireVerified
+	// seeds it. SetRequireVerified updates it for the current session and
+	// drops unverified pairings immediately.
+	requireVerified atomic.Bool
+
 	udpErrMu sync.Mutex
 	udpErrAt map[string]time.Time
+
+	// notifySem bounds concurrent notification callback goroutines so a
+	// malicious server cannot spawn an unbounded number of them.
+	notifySem chan struct{}
+}
+
+const maxConcurrentNotifyCallbacks = 16
+
+// notificationAllowed reports whether the notification's (owner, service)
+// pair is visible in the current topology. This prevents a malicious relay
+// from spoofing another owner's service name to evade a per-service mute.
+func (c *Client) notificationAllowed(note protocol.ServiceNotification) bool {
+	return c.topologyHasService(note.Owner, note.Service)
+}
+
+// topologyHasService reports whether the current topology contains peer's
+// service. It bounds client-side status handling and rejects spoofed
+// notification owners/services from a malicious relay.
+func (c *Client) topologyHasService(peer, service string) bool {
+	top := c.Topology()
+
+	for _, p := range top.Peers {
+		if p.ID != peer {
+			continue
+		}
+
+		for _, svc := range p.Services {
+			if svc.Name == service {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // New creates a Client from options. Call Connect to establish the session.
@@ -283,11 +322,14 @@ func New(opts Options) *Client {
 		idleWake:             make(chan struct{}, 1),
 		probeSent:            make(map[string]probeRecord),
 		probeKick:            make(chan struct{}, 1),
+		notifySem:            make(chan struct{}, maxConcurrentNotifyCallbacks),
 	}
 
 	if opts.IdleTimeout > 0 {
 		c.idleTimeout.Store(int64(opts.IdleTimeout))
 	}
+
+	c.requireVerified.Store(opts.RequireVerified)
 
 	trust := opts.Trust
 
@@ -367,7 +409,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	c.peers.rebuild()
 
 	// webtransport's Transport.Close touches state that only its Dial
-	// initializes; mark the dial attempted so teardown can close the
+	// initializes. Mark the dial attempted so teardown can close the
 	// transport safely (a client that never dialed must not panic on Close).
 	c.dialed.Store(true)
 
@@ -395,18 +437,22 @@ func (c *Client) Connect(ctx context.Context) error {
 
 	if rsp.StatusCode < 200 || rsp.StatusCode >= 300 {
 		// A wrong path (404) or an authentication-style refusal will not
-		// improve by retrying; an overload/5xx response (503 + Retry-After)
-		// will. Keep the distinction so a background reconnect does not
-		// hammer a server that will never accept this client.
-		err := fmt.Errorf("%w: server returned non-2xx status %d", ErrRejected, rsp.StatusCode)
-
+		// improve by retrying. An overload/5xx response (503 + Retry-After)
+		// will. Only the permanent statuses wrap ErrRejected so a background
+		// reconnect keeps retrying overload responses.
 		if rsp.StatusCode == http.StatusNotFound ||
 			rsp.StatusCode == http.StatusUnauthorized ||
 			rsp.StatusCode == http.StatusForbidden {
-			return fmt.Errorf("%w: %s", ErrRejected, err)
+			return fmt.Errorf("%w: server returned status %d", ErrRejected, rsp.StatusCode)
 		}
 
-		return err
+		return fmt.Errorf("server returned non-2xx status %d", rsp.StatusCode)
+	}
+
+	// Refuse a non-hybrid outer key exchange before sending any credentials
+	// or traffic. The server enforces the same requirement.
+	if curve := sess.SessionState().ConnectionState.TLS.CurveID; !security.IsHybridCurve(curve) {
+		return fmt.Errorf("server negotiated a non-hybrid key exchange group %s (a hybrid post-quantum group is required)", curve)
 	}
 
 	str, err := sess.OpenStream()
@@ -416,7 +462,11 @@ func (c *Client) Connect(ctx context.Context) error {
 	}
 
 	// Hello
-	nonce := makeNonce()
+	nonce, err := newNonce()
+
+	if err != nil {
+		return fmt.Errorf("generate hello nonce: %w", err)
+	}
 
 	c.serverNotifications.Store(false)
 	c.serverConfigRequests.Store(false)
@@ -438,7 +488,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	// Wait for HelloAck with a fresh nonce.
 	_ = str.SetReadDeadline(time.Now().Add(15 * time.Second))
 
-	env, err := protocol.Decode(str)
+	env, err := protocol.DecodeLimited(str, protocol.MaxAuthPayload)
 
 	if err != nil {
 		return fmt.Errorf("read hello-ack: %w", err)
@@ -463,14 +513,28 @@ func (c *Client) Connect(ctx context.Context) error {
 		}
 	}
 
-	// Auth: sign name + key-creation time + server nonce.
+	// Auth: sign name + key-creation time + this TLS connection's channel
+	// binding + server nonce. The binding prevents a malicious server from
+	// relaying the signature to another server the client is registered on.
 	id := c.opts.Identity
 
-	sig, err := security.Sign(id.PrivKey, protocol.Auth{
+	binding, err := security.AuthChannelBinding(sess.SessionState().ConnectionState.TLS)
+
+	if err != nil {
+		return fmt.Errorf("auth channel binding: %w", err)
+	}
+
+	payload := protocol.Auth{
 		ClientName: id.Name,
 		PublicKey:  security.EncodePublicKey(id.PubKey),
 		CreatedAt:  id.CreatedAt.Unix(),
-	}.SignPayload(ack.Nonce[:]))
+	}.SignPayload(ack.Nonce[:], binding)
+
+	if payload == nil {
+		return errors.New("auth payload field too long")
+	}
+
+	sig, err := security.Sign(id.PrivKey, payload)
 
 	if err != nil {
 		return err
@@ -490,7 +554,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	// Wait for AuthResult.
 	_ = str.SetReadDeadline(time.Now().Add(15 * time.Second))
 
-	resEnv, err := protocol.Decode(str)
+	resEnv, err := protocol.DecodeLimited(str, protocol.MaxAuthPayload)
 
 	if err != nil {
 		return fmt.Errorf("read auth result: %w", err)
@@ -693,7 +757,9 @@ func (c *Client) openDataStream(proto byte, port int, target string) (io.ReadWri
 	}
 
 	if c.isServerPeer(target) {
-		return str, nil
+		// Use the data-stream adapter so a hard teardown cancels the receive
+		// side too (a bare WebTransport Stream.Close only sends a FIN).
+		return newWTDataStream(str), nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), e2e.PairingTimeout)
@@ -776,6 +842,25 @@ func (c *Client) sendDatagram(proto byte, port int, target string, payload []byt
 	return sess.SendDatagram(out)
 }
 
+func (c *Client) dispatchNotification(cb func(protocol.ServiceNotification), note protocol.ServiceNotification) {
+	if c.notifySem == nil {
+		go cb(note)
+
+		return
+	}
+
+	select {
+	case c.notifySem <- struct{}{}:
+		go func() {
+			defer func() { <-c.notifySem }()
+
+			cb(note)
+		}()
+	default:
+		c.log.Printf("dropping service notification: callback backlog full")
+	}
+}
+
 func (c *Client) closedChClosed() bool {
 	select {
 	case <-c.closedCh:
@@ -845,7 +930,7 @@ func (c *Client) teardown(closeErr error) {
 			_ = sess.CloseWithError(webtransport.SessionErrorCode(0), "closed")
 		}
 
-		// webtransport's Transport.Close only cancels an in-flight dial; it
+		// webtransport's Transport.Close only cancels an in-flight dial. It
 		// touches state Dial initializes, so it must not run for a client
 		// that never dialed (which would panic on a nil cancel).
 		if c.transport != nil && c.dialed.Load() {
@@ -880,6 +965,8 @@ func (c *Client) sendStatus(st Status) {
 }
 
 func (c *Client) setTopology(top protocol.Topology) {
+	top = sanitizeTopology(top)
+
 	c.topoMu.Lock()
 
 	c.topology = top
@@ -916,7 +1003,7 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 		}
 
 		// Any control-plane message proves the session's control stream is
-		// still flowing; the liveness watchdog in pingLoop watches this.
+		// still flowing. The liveness watchdog in pingLoop watches this.
 		c.lastControl.Store(time.Now().UnixNano())
 
 		switch env.Type {
@@ -930,6 +1017,10 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 		case protocol.TypeServiceStatus:
 			var st protocol.ServiceStatus
 			if err := protocol.DecodeJSON(env.Data, &st); err == nil {
+				if !c.topologyHasService(st.Peer, st.Service) {
+					continue
+				}
+
 				if cb := c.opts.Callbacks.OnServiceStatus; cb != nil {
 					cb(st)
 				}
@@ -955,8 +1046,14 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 		case protocol.TypeServiceNotification:
 			var note protocol.ServiceNotification
 			if err := protocol.DecodeJSON(env.Data, &note); err == nil {
+				if !c.notificationAllowed(note) {
+					c.log.Printf("dropping service notification for unknown service %q of %q",
+						sanitizeClientLog(note.Service, 64), sanitizeClientLog(note.Owner, 64))
+					continue
+				}
+
 				if cb := c.opts.Callbacks.OnServiceNotification; cb != nil {
-					go cb(note)
+					c.dispatchNotification(cb, note)
 				}
 			} else {
 				c.log.Printf("decode service notification: %v", err)
@@ -977,7 +1074,7 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 		case protocol.TypePong:
 			c.handlePong(env.Data)
 		case protocol.TypeErr:
-			c.log.Printf("server error: %s", cappedServerError(env.Data))
+			c.log.Printf("server error: %s", sanitizeClientLog(cappedServerError(env.Data), 512))
 		}
 	}
 
@@ -988,10 +1085,20 @@ func (c *Client) readLoop(sess *webtransport.Session, str io.ReadWriteCloser) {
 	c.teardown(closeErr)
 }
 
+// maxIncomingClientStreams bounds concurrent incoming stream handlers on a
+// client. A malicious server can otherwise open streams faster than they are
+// processed and park an unbounded number of goroutines.
+const maxIncomingClientStreams = 256
+
+// incomingHeaderTimeout bounds how long a stream may take to deliver its
+// plaintext data header/prefix before it is torn down.
+const incomingHeaderTimeout = 5 * time.Second
+
 // acceptStreamsLoop handles data streams opened by the server (traffic for
 // services this client exposes).
 func (c *Client) acceptStreamsLoop(sess *webtransport.Session) {
 	ctx := sess.Context()
+	sem := make(chan struct{}, maxIncomingClientStreams)
 
 	for {
 		str, err := sess.AcceptStream(ctx)
@@ -1000,11 +1107,21 @@ func (c *Client) acceptStreamsLoop(sess *webtransport.Session) {
 			return
 		}
 
-		go c.handleIncomingStream(str)
+		select {
+		case sem <- struct{}{}:
+			go func() {
+				defer func() { <-sem }()
+
+				c.handleIncomingStream(str)
+			}()
+		default:
+			c.log.Printf("dropping incoming stream: too many concurrent streams")
+			abortWTStream(str)
+		}
 	}
 }
 
-// abortWTStream closes both directions of a WebTransport stream; Close alone
+// abortWTStream closes both directions of a WebTransport stream. Close alone
 // only sends FIN on the send side.
 func abortWTStream(str *webtransport.Stream) {
 	if str == nil {
@@ -1019,6 +1136,10 @@ func abortWTStream(str *webtransport.Stream) {
 func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 	defer abortWTStream(str)
 
+	// Bound the unauthenticated header/prefix phase so a stalled stream cannot
+	// pin a handler goroutine forever.
+	_ = str.SetReadDeadline(time.Now().Add(incomingHeaderTimeout))
+
 	hdr, err := protocol.DecodeDataHeader(str)
 
 	if err != nil {
@@ -1026,11 +1147,14 @@ func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 	}
 
 	// An incoming pairing stream: run the responder side of the E2E
-	// handshake. Pairing carries no service traffic.
+	// handshake. Pairing carries no service traffic. Clear our short header
+	// deadline. The pairing handshake sets its own 15s deadline.
 	if hdr.Proto == protocol.ProtoPair {
 		if hdr.Target != c.Name() {
 			return
 		}
+
+		_ = str.SetReadDeadline(time.Time{})
 
 		c.peers.accept(str, hdr)
 
@@ -1045,7 +1169,7 @@ func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 		return
 	}
 
-	// Client-to-client data is end-to-end encrypted; there is no plaintext
+	// Client-to-client data is end-to-end encrypted. There is no plaintext
 	// path. Only the server itself may source plaintext TCP traffic, and it
 	// never relays its own services through a client, so any plaintext
 	// client-to-client stream is refused.
@@ -1055,7 +1179,7 @@ func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 		return
 	}
 
-	// Only dial ports this client actually exposes; any other port the
+	// Only dial ports this client actually exposes. Any other port the
 	// server names is dropped (see exposedService).
 	if !c.exposedService(protocol.ProtoTCP, hdr.Port) {
 		c.log.Printf("incoming tcp for %s: dropping, port %d is not an exposed service", c.Name(), hdr.Port)
@@ -1066,17 +1190,19 @@ func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 	prefix, err := e2e.ReadPrefix(str)
 
 	if err != nil {
-		c.log.Printf("incoming tcp from %s: %v", hdr.Source, err)
+		c.log.Printf("incoming tcp from %s: %s", sanitizeClientLog(hdr.Source, 64), sanitizeClientLog(err.Error(), 256))
 
 		return
 	}
+
+	_ = str.SetReadDeadline(time.Time{})
 
 	// Wait briefly for the pairing to be recorded: the peer may open its
 	// first stream microseconds before our accept path finishes.
 	pair, ok := c.peers.pairForPeerByIDWait(prefix.ID, hdr.Source, 2*time.Second)
 
 	if !ok {
-		c.log.Printf("incoming tcp from %s: no pairing for stream (dropped)", hdr.Source)
+		c.log.Printf("incoming tcp from %s: no pairing for stream (dropped)", sanitizeClientLog(hdr.Source, 64))
 
 		return
 	}
@@ -1084,7 +1210,7 @@ func (c *Client) handleIncomingStream(str *webtransport.Stream) {
 	es, err := pair.AcceptStream(newWTDataStream(str), prefix, hdr.AAD())
 
 	if err != nil {
-		c.log.Printf("incoming tcp from %s: %v", hdr.Source, err)
+		c.log.Printf("incoming tcp from %s: %s", sanitizeClientLog(hdr.Source, 64), sanitizeClientLog(err.Error(), 256))
 
 		return
 	}
@@ -1197,7 +1323,7 @@ func (c *Client) logUDPErrThrottled(source, msg string) {
 
 	c.udpErrMu.Unlock()
 
-	c.log.Printf("udp from %s: %s", source, msg)
+	c.log.Printf("udp from %s: %s", sanitizeClientLog(source, 64), sanitizeClientLog(msg, 256))
 }
 
 // maxPendingPings bounds the map of pings awaiting a reply: a peer that never
@@ -1276,7 +1402,7 @@ func (c *Client) pingLoop() {
 
 // watchControlLiveness closes the session when the control plane has been
 // silent for several ping cycles. Pongs are control messages, so a healthy
-// session refreshes lastControl within one cycle; silence means the server -
+// session refreshes lastControl within one cycle. Silence means the server -
 // or the path to it - stopped answering without the QUIC transport noticing
 // (a half-open network, a stuck stream after a Wi-Fi/sleep transition). The
 // window follows the current cadence: three cycles is about 6 s while the
@@ -1295,7 +1421,7 @@ func (c *Client) watchControlLiveness(cycle time.Duration) {
 		return
 	}
 
-	c.log.Printf("no control response from the server for %s; closing the session to redial", since.Round(time.Second))
+	c.log.Printf("no control response from the server for %s. Closing the session to redial", since.Round(time.Second))
 
 	c.teardown(fmt.Errorf("no control response from the server for %s", since.Round(time.Second)))
 }
@@ -1355,7 +1481,7 @@ func (c *Client) handlePong(data []byte) {
 
 // Status-probe cadence. Reachability is advisory, and every report is relayed
 // to every peer, so an idle client probes rarely. Only a *changed* status (or
-// one older than statusProbeRefresh) is actually sent; the probe itself is a
+// one older than statusProbeRefresh) is actually sent. The probe itself is a
 // cheap local TCP dial.
 const (
 	statusProbeRefresh = 60 * time.Second
@@ -1487,8 +1613,14 @@ func relay(a, b io.ReadWriteCloser) {
 
 	teardown := func() {
 		once.Do(func() {
-			_ = a.Close()
-			_ = b.Close()
+			for _, c := range []io.ReadWriteCloser{a, b} {
+				if st, ok := c.(*webtransport.Stream); ok {
+					st.CancelRead(0)
+					st.CancelWrite(0)
+				}
+
+				_ = c.Close()
+			}
 		})
 	}
 
@@ -1588,10 +1720,23 @@ func (r *sliceReader) rest() []byte {
 	return r.data[r.off:]
 }
 
-func makeNonce() [16]byte {
+func newNonce() ([16]byte, error) {
 	var n [16]byte
 
-	_, _ = rand.Read(n[:])
+	if _, err := rand.Read(n[:]); err != nil {
+		return n, err
+	}
+
+	return n, nil
+}
+
+// makeNonce is the test helper form. Production handshakes use newNonce.
+func makeNonce() [16]byte {
+	n, err := newNonce()
+
+	if err != nil {
+		panic(err)
+	}
 
 	return n
 }

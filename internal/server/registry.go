@@ -94,21 +94,16 @@ func toProtocolService(sc config.ServiceConfig) protocol.Service {
 }
 
 // accessForLocked returns the access policy of a service: the config entry
-// for owner/name if present (empty access = unrestricted), otherwise
-// owner-only. A service that a client announces dynamically and that has no
-// config entry defaults to being reachable only by its owner, so a single
-// compromised client cannot expose its service to every other peer. The
-// owner can always reach its own services (canAccess allows peer==client).
-// The caller must hold state.mu.
+// for owner/name if present, otherwise owner-only. Empty/omitted access means
+// owner-only too: exposing a service to other peers always requires an
+// explicit `access: all` or an explicit client list. A service that a client
+// announces dynamically and that has no config entry defaults to being
+// reachable only by its owner. The owner can always reach its own services
+// (canAccess allows peer==client). The caller must hold state.mu.
 func accessForLocked(cfg *config.File, owner, service string) config.Access {
 	for _, sc := range cfg.ServicesForOwner(owner) {
 		if sc.Name == service {
-			if sc.Access.All || len(sc.Access.Clients) > 0 {
-				return sc.Access
-			}
-
-			// access left empty in the config means unrestricted
-			return config.Access{All: true}
+			return sc.Access
 		}
 	}
 
@@ -147,7 +142,7 @@ const (
 // and description lengths) so a single client cannot inflate the topology
 // broadcast to every peer. It returns a descriptive error on the first
 // violation.
-func validateAnnounce(owner string, services []protocol.Service) error {
+func validateAnnounceShape(owner string, services []protocol.Service) error {
 	if len(services) > maxAnnouncedServices {
 		return fmt.Errorf("too many services (%d > %d)", len(services), maxAnnouncedServices)
 	}
@@ -173,12 +168,6 @@ func validateAnnounce(owner string, services []protocol.Service) error {
 
 		if len(svc.Icon) > maxAnnouncedIconBytes {
 			return fmt.Errorf("service %q: icon too large", svc.Name)
-		}
-
-		// Reject oversized dimensions (a tiny PNG can decode to gigabytes)
-		// and invalid images before they reach every client's decoder.
-		if err := config.ValidateIcon(svc.Icon); err != nil {
-			return fmt.Errorf("service %q: %w", svc.Name, err)
 		}
 
 		totalIconBytes += len(svc.Icon)
@@ -219,14 +208,57 @@ func validateAnnounce(owner string, services []protocol.Service) error {
 	return nil
 }
 
+// validateAnnounce checks a client's dynamic service announcement before it
+// is accepted. The cheap shape limits must already have been checked before
+// icon normalization (see validateAnnounceShape). This final pass validates
+// the normalized PNG icons and the post-normalization total icon budget.
+func validateAnnounce(owner string, services []protocol.Service) error {
+	if err := validateAnnounceShape(owner, services); err != nil {
+		return err
+	}
+
+	totalIconBytes := 0
+
+	for _, svc := range services {
+		// Reject oversized dimensions (a tiny PNG can decode to gigabytes)
+		// and invalid images before they reach every client's decoder.
+		if err := config.ValidateIcon(svc.Icon); err != nil {
+			return fmt.Errorf("service %q: %w", svc.Name, err)
+		}
+
+		totalIconBytes += len(svc.Icon)
+
+		if totalIconBytes > maxAnnouncedTotalIconBytes {
+			return fmt.Errorf("announced icons too large (%d > %d bytes)", totalIconBytes, maxAnnouncedTotalIconBytes)
+		}
+	}
+
+	return nil
+}
+
 // normalizeAnnounceIcons decodes and normalizes announced icons to <=512px
-// PNGs within the icon limits before validation/storage/forwarding.
+// PNGs within the icon limits and normalizes port protocol strings before
+// validation/storage/forwarding. Call validateAnnounceShape first so the
+// potentially expensive image work is bounded by the cheap limits.
 func normalizeAnnounceIcons(services []protocol.Service) ([]protocol.Service, error) {
 	out := make([]protocol.Service, len(services))
 
 	copy(out, services)
 
 	for i := range out {
+		if len(out[i].Ports) > 0 {
+			ports := make([]protocol.ServicePort, len(out[i].Ports))
+
+			for j, p := range out[i].Ports {
+				ports[j] = protocol.ServicePort{
+					Port:     p.Port,
+					Protocol: strings.ToLower(strings.TrimSpace(p.Protocol)),
+				}
+			}
+
+			out[i].Ports = ports
+		}
+
 		if strings.TrimSpace(out[i].Icon) == "" {
 			out[i].Icon = ""
 			continue
@@ -306,14 +338,25 @@ func (s *Server) canReportStatus(client string, st protocol.ServiceStatus) bool 
 	// Only the reported peer itself may report its status. The report is
 	// broadcast verbatim to every UI, so allowing a client to name a
 	// different peer here would let it spoof that peer's service status.
-	return client == st.Peer
+	if client != st.Peer {
+		return false
+	}
+
+	// The service must actually exist for that peer: otherwise a client could
+	// publish arbitrary names under its own identity and fill/evict the
+	// status cache (and leak them to every UI).
+	_, ok := findServiceByName(servicesFor(st.Peer, cfg, s.state.announced[st.Peer]), st.Service)
+
+	return ok
 }
 
 // findService returns the service exposing the given port/protocol.
 func findService(services []protocol.Service, port int, proto string) (protocol.Service, bool) {
+	proto = strings.ToLower(strings.TrimSpace(proto))
+
 	for _, svc := range services {
 		for _, p := range svc.Ports {
-			if p.Port == port && strings.EqualFold(p.Protocol, proto) {
+			if p.Port == port && strings.EqualFold(strings.TrimSpace(p.Protocol), proto) {
 				return svc, true
 			}
 		}
@@ -322,25 +365,40 @@ func findService(services []protocol.Service, port int, proto string) (protocol.
 	return protocol.Service{}, false
 }
 
-// canAccess reports whether client may reach the given port/protocol of the
-// given peer. It is enforced on the data path so a client cannot tunnel
-// through services it was not granted.
-func (s *Server) canAccess(client, peer string, port int, proto string) bool {
+// authorizeTarget checks access and resolves the local listen address for a
+// server-owned target under one state snapshot, so a config reload cannot
+// change the access policy or listen address between the check and the dial.
+func (s *Server) authorizeTarget(client, peer string, port int, proto string) (allowed bool, isServer bool, serverAddr string) {
 	s.state.mu.RLock()
 
 	defer s.state.mu.RUnlock()
 
-	svc, ok := findService(servicesFor(peer, s.state.cfg, s.state.announced[peer]), port, proto)
+	cfg := s.state.cfg
+
+	svc, ok := findService(servicesFor(peer, cfg, s.state.announced[peer]), port, proto)
 
 	if !ok {
-		return false
+		return false, false, ""
 	}
 
-	if client == peer {
-		return true // a peer always reaches its own services
+	if client != peer && !accessForLocked(cfg, peer, svc.Name).Allows(client) {
+		return false, false, ""
 	}
 
-	return accessForLocked(s.state.cfg, peer, svc.Name).Allows(client)
+	if peer == cfg.Server.EffectiveName() {
+		return true, true, serviceListenAddressLocked(cfg, peer, port, proto)
+	}
+
+	return true, false, ""
+}
+
+// canAccess reports whether client may reach the given port/protocol of the
+// given peer. It is enforced on the data path so a client cannot tunnel
+// through services it was not granted.
+func (s *Server) canAccess(client, peer string, port int, proto string) bool {
+	allowed, _, _ := s.authorizeTarget(client, peer, port, proto)
+
+	return allowed
 }
 
 // buildTopology computes the complete peer view for one client: the server

@@ -15,7 +15,7 @@
 //     certificate itself is a classical (e.g. ACME) certificate.
 //  3. Insecure (verification disabled) - intended for local development only.
 //
-// Key exchange is hybrid post-quantum (X25519MLKEM768 and friends); see
+// Key exchange is hybrid post-quantum (X25519MLKEM768 and friends). See
 // DefaultCurvePreferences.
 package security
 
@@ -270,6 +270,33 @@ func VerifyPeerCertificate(cert *x509.Certificate, expectedPub []byte, expectedN
 	return nil
 }
 
+// AuthChannelBindingLabel is the TLS exporter label used to bind a client's
+// authentication signature to the exact TLS connection carrying it. A
+// signature over one server's TLS channel cannot be replayed by a malicious
+// server against a different server the client is registered on.
+const AuthChannelBindingLabel = "umbralink/auth-channel-binding/v1"
+
+// AuthChannelBinding derives the per-connection authentication channel binding
+// from the completed TLS 1.3 handshake state. Both the client and the server
+// compute the same 32-byte value for one connection.
+func AuthChannelBinding(state tls.ConnectionState) ([]byte, error) {
+	if !state.HandshakeComplete {
+		return nil, errors.New("auth channel binding: TLS handshake is not complete")
+	}
+
+	binding, err := state.ExportKeyingMaterial(AuthChannelBindingLabel, []byte("umbralink/auth/v3"), 32)
+
+	if err != nil {
+		return nil, fmt.Errorf("auth channel binding: %w", err)
+	}
+
+	if len(binding) != 32 {
+		return nil, fmt.Errorf("auth channel binding: unexpected length %d", len(binding))
+	}
+
+	return binding, nil
+}
+
 // DecodeFingerprint decodes a base64 (RawStdEncoding) SHA-256 fingerprint,
 // tolerating the standard StdEncoding form as well. A valid pin always decodes
 // to exactly 32 bytes; anything else is rejected here so a malformed pin is a
@@ -292,6 +319,18 @@ func checkFingerprintLen(b []byte) ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// PinMismatchError reports that the server's leaf certificate did not match
+// the configured SHA-256 pin. It is a permanent local/security failure: a
+// reconnect cannot change the pin or the certificate identity.
+type PinMismatchError struct {
+	Got  string
+	Want string
+}
+
+func (e *PinMismatchError) Error() string {
+	return fmt.Sprintf("certificate pin mismatch: got %s, want %s", e.Got, e.Want)
 }
 
 // ClientTLSOptions configures how a client authenticates the server.
@@ -359,8 +398,10 @@ func ClientTLSOptionsToConfig(opts ClientTLSOptions) (*tls.Config, error) {
 			// Constant-time: a plain byte loop would reveal through its
 			// running time how many leading hash bytes match the pin.
 			if subtle.ConstantTimeCompare(sum[:], want) != 1 {
-				return fmt.Errorf("certificate pin mismatch: got %s, want %s",
-					CertFingerprint(state.PeerCertificates[0]), pin)
+				return &PinMismatchError{
+					Got:  CertFingerprint(state.PeerCertificates[0]),
+					Want: pin,
+				}
 			}
 
 			return nil

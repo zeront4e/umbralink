@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,7 +46,7 @@ type Options struct {
 	// WebUISecretPath is an explicit path to the web UI password file. When
 	// empty, server-webui-secret.txt is looked up next to the binary and in
 	// the working directory. The web UI only starts when the file exists and
-	// holds a password hash; there is no unauthenticated mode.
+	// holds a password hash. There is no unauthenticated mode.
 	WebUISecretPath string
 	// WebUIAllowExposed permits binding the web UI to a non-loopback
 	// address. It is only for container deployments whose published port is
@@ -124,6 +125,32 @@ type Server struct {
 	// hold, so a single host cannot occupy every slot before authenticating.
 	ipMu         sync.Mutex
 	sessionsByIP map[string]int
+
+	// QUIC-level connection accounting. The HTTP handler only sees requests
+	// that complete an HTTP/3 request. A peer can otherwise open unlimited
+	// QUIC connections that never send a request and bypass the session caps.
+	quicMu        sync.Mutex
+	quicConns     int
+	quicConnsByIP map[string]int
+	quicValidator *quicSourceValidator
+
+	// preAuthLogMu bounds pre-authentication log lines so an unauthenticated
+	// peer cannot flood/erase the admin log ring with probe attempts.
+	preAuthLogMu    sync.Mutex
+	preAuthLogTimes []time.Time
+}
+
+// logPreAuthf writes a pre-authentication diagnostic at a bounded rate.
+func (s *Server) logPreAuthf(format string, args ...any) {
+	s.preAuthLogMu.Lock()
+
+	ok := allowSliding(&s.preAuthLogTimes, time.Now(), 20, time.Second)
+
+	s.preAuthLogMu.Unlock()
+
+	if ok {
+		s.log.Printf(format, args...)
+	}
 }
 
 // tryBeginSession atomically reserves a session slot for the given source IP,
@@ -220,13 +247,15 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s := &Server{
-		opts:         opts,
-		state:        state{cfg: opts.Cfg, live: make(map[string]*session), announced: make(map[string][]protocol.Service)},
-		wtSessions:   make(map[*webtransport.Session]*session),
-		udpSockets:   make(map[string]*udpEntry),
-		sessionsByIP: make(map[string]int),
-		pairings:     newPairingLimiter(),
-		closeCh:      make(chan struct{}),
+		opts:          opts,
+		state:         state{cfg: opts.Cfg, live: make(map[string]*session), announced: make(map[string][]protocol.Service)},
+		wtSessions:    make(map[*webtransport.Session]*session),
+		udpSockets:    make(map[string]*udpEntry),
+		sessionsByIP:  make(map[string]int),
+		quicConnsByIP: make(map[string]int),
+		quicValidator: &quicSourceValidator{},
+		pairings:      newPairingLimiter(),
+		closeCh:       make(chan struct{}),
 	}
 
 	s.wrapLogWithRing(dest, prefix, flags)
@@ -244,7 +273,7 @@ func New(opts Options) (*Server, error) {
 	s.tlsCfg = tlsCfg
 	s.leaf = leaf
 
-	// Join requests persist next to the configuration file; without a config
+	// Join requests persist next to the configuration file. Without a config
 	// file the store is in-memory only.
 	joinPath := ""
 
@@ -389,15 +418,16 @@ func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 
 	s.h3 = &http3.Server{
-		Addr:      cfg.Server.EffectiveListen(),
-		TLSConfig: http3.ConfigureTLSConfig(s.tlsCfg),
+		Addr:           cfg.Server.EffectiveListen(),
+		TLSConfig:      http3.ConfigureTLSConfig(s.tlsCfg),
+		MaxHeaderBytes: 16 << 10,
 		QUICConfig: &quic.Config{
 			EnableDatagrams:                  true,
 			EnableStreamResetPartialDelivery: true,
 			// Match the client default: keep alive on idle sessions so
 			// backgrounded clients are not dropped after 30s of inactivity.
 			// The 20s cadence (instead of 10s) halves the idle radio wake-ups
-			// on mobile clients; the 90s idle timeout is the upper bound for
+			// on mobile clients. The 90s idle timeout is the upper bound for
 			// detecting a dead path.
 			KeepAlivePeriod: 20 * time.Second,
 			MaxIdleTimeout:  90 * time.Second,
@@ -418,7 +448,7 @@ func (s *Server) Start(ctx context.Context) error {
 		ApplicationProtocols: []string{protocol.AppProtocol},
 		H3:                   s.h3,
 		// umbralink clients are native applications that do not send an Origin
-		// header; the default same-origin check already accepts a missing Origin.
+		// header. The default same-origin check already accepts a missing Origin.
 	}
 
 	// Single catch-all handler so the join path stays correct across config
@@ -426,13 +456,27 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.snapshot()
 
-		// isJoinPath is true when a connection may be recorded as a join
-		// request for admin approval: when no join token is set (back-compat)
-		// or when the request is on the configured secret join path. The
-		// default path only serves registered clients. The join token is a
-		// bearer secret, so compare it in constant time: a plain == could
-		// leak the token byte by byte through the comparison timing.
-		isJoinPath := subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte(cfg.Server.EffectiveJoinPath())) == 1
+		// Reserve the session slot before the path check so a saturated
+		// server answers the same 503 for every path: checking only after
+		// the path comparison turned 503-vs-drop into a join-token oracle.
+		remoteIP := ipKey(r.RemoteAddr)
+
+		if ok, reason := s.tryBeginSession(remoteIP); !ok {
+			s.log.Printf("refusing new session from %s: %s", remoteIP, reason)
+
+			w.Header().Set("Retry-After", "5")
+
+			http.Error(w, "too many concurrent sessions", http.StatusServiceUnavailable)
+
+			return
+		}
+
+		// isJoinPath is true only when a join token is configured and the
+		// request is on that secret path. An empty join-path disables join
+		// requests entirely. The default path serves registered clients only.
+		// The join token is a bearer secret, so compare it in constant time.
+		isJoinPath := cfg.Server.JoinPath != "" &&
+			subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte(cfg.Server.EffectiveJoinPath())) == 1
 
 		// Pre-authentication filter: only the default path (registered
 		// clients) and the secret join path (unregistered clients) are
@@ -442,22 +486,12 @@ func (s *Server) Start(ctx context.Context) error {
 		// QUIC connection, so unknown paths are indistinguishable from
 		// each other and from a network failure.
 		if r.URL.Path != protocol.DefaultPath && !isJoinPath {
-			// The path is attacker-controlled; sanitize it for the log ring.
-			s.log.Printf("dropping request for unknown path %q from %s (no reply)", sanitizeLog(r.URL.Path, 128), ipKey(r.RemoteAddr))
+			s.releaseSession(remoteIP)
+
+			// The path is attacker-controlled. Sanitize it for the log ring.
+			s.logPreAuthf("dropping request for unknown path %q from %s (no reply)", sanitizeLog(r.URL.Path, 128), remoteIP)
 
 			s.dropRequest(r)
-
-			return
-		}
-
-		remoteIP := ipKey(r.RemoteAddr)
-
-		if ok, reason := s.tryBeginSession(remoteIP); !ok {
-			s.log.Printf("refusing new session from %s: %s", remoteIP, reason)
-
-			w.Header().Set("Retry-After", "5")
-
-			http.Error(w, "too many concurrent sessions", http.StatusServiceUnavailable)
 
 			return
 		}
@@ -485,7 +519,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 		if err != nil {
 			s.releaseSession(remoteIP)
-			s.log.Printf("upgrade failed: %v", err)
+			s.logPreAuthf("upgrade failed: %s", sanitizeLog(err.Error(), 256))
 
 			// A plain HTTP/3 request (curl, a scanner) on a real path:
 			// drop the connection instead of replying 400, so a real path
@@ -528,7 +562,7 @@ func (s *Server) Start(ctx context.Context) error {
 		s.log.Printf("using generated self-signed certificate; fingerprint=%s", s.Fingerprint())
 	}
 
-	if err := s.wt.ListenAndServe(); err != nil {
+	if err := s.serveQUIC(); err != nil {
 		s.Close()
 		return err
 	}
@@ -536,10 +570,168 @@ func (s *Server) Start(ctx context.Context) error {
 	return nil
 }
 
+// maxNewQUICConnsPerSecond is the global threshold above which new incoming
+// connections are required to pass QUIC address validation (Retry). Normal
+// clients under the threshold pay no extra roundtrip. A flood triggers Retry
+// so spoofed source addresses cannot occupy handshake state.
+const maxNewQUICConnsPerSecond = 200
+
+type quicSourceValidator struct {
+	mu    sync.Mutex
+	times []time.Time
+}
+
+// verify is called by quic.Transport.VerifySourceAddress. Returning true
+// requires the peer to prove address ownership via a Retry token.
+func (v *quicSourceValidator) verify(_ net.Addr) bool {
+	now := time.Now()
+	cutoff := now.Add(-time.Second)
+
+	v.mu.Lock()
+
+	defer v.mu.Unlock()
+
+	kept := v.times[:0]
+
+	for _, ts := range v.times {
+		if !ts.Before(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+
+	if len(kept) >= maxNewQUICConnsPerSecond {
+		v.times = kept
+
+		return true
+	}
+
+	v.times = append(kept, now)
+
+	return false
+}
+
+func (s *Server) tryBeginQUICConn(ip string) bool {
+	cfg := s.snapshot().Server
+	maxGlobal := cfg.EffectiveMaxSessions() * 2
+	maxPerIP := cfg.EffectiveMaxSessionsPerIP() * 2
+
+	s.quicMu.Lock()
+
+	defer s.quicMu.Unlock()
+
+	if s.quicConns >= maxGlobal || s.quicConnsByIP[ip] >= maxPerIP {
+		return false
+	}
+
+	s.quicConns++
+	s.quicConnsByIP[ip]++
+
+	return true
+}
+
+func (s *Server) releaseQUICConn(ip string) {
+	s.quicMu.Lock()
+
+	defer s.quicMu.Unlock()
+
+	if s.quicConns > 0 {
+		s.quicConns--
+	}
+
+	if n := s.quicConnsByIP[ip]; n <= 1 {
+		delete(s.quicConnsByIP, ip)
+	} else {
+		s.quicConnsByIP[ip] = n - 1
+	}
+}
+
+// quicConnContext enforces a global and per-source-IP cap at the QUIC layer,
+// before any HTTP/3 request exists, and releases the slot when the connection
+// context closes (connection closed or handshake failed).
+func (s *Server) quicConnContext(ctx context.Context, info *quic.ClientInfo) (context.Context, error) {
+	if info == nil || info.RemoteAddr == nil {
+		return nil, errors.New("missing remote address")
+	}
+
+	ip := ipKey(info.RemoteAddr.String())
+
+	if !s.tryBeginQUICConn(ip) {
+		return nil, errors.New("too many concurrent QUIC connections")
+	}
+
+	context.AfterFunc(ctx, func() { s.releaseQUICConn(ip) })
+
+	return ctx, nil
+}
+
+// serveQUIC runs the QUIC/HTTP3/WebTransport server using our own quic.Transport
+// so connection-level limits and address validation are enforced.
+func (s *Server) serveQUIC() error {
+	udpAddr, err := net.ResolveUDPAddr("udp", s.h3.Addr)
+
+	if err != nil {
+		return err
+	}
+
+	udpConn, err := net.ListenUDP("udp", udpAddr)
+
+	if err != nil {
+		return err
+	}
+
+	defer udpConn.Close()
+
+	tr := &quic.Transport{
+		Conn:                udpConn,
+		VerifySourceAddress: s.quicValidator.verify,
+		ConnContext:         s.quicConnContext,
+	}
+
+	defer tr.Close()
+
+	ln, err := tr.ListenEarly(s.h3.TLSConfig, s.h3.QUICConfig.Clone())
+
+	if err != nil {
+		return err
+	}
+
+	defer ln.Close()
+
+	serveCtx, cancel := context.WithCancel(context.Background())
+
+	defer cancel()
+
+	go func() {
+		select {
+		case <-s.closeCh:
+			cancel()
+		case <-serveCtx.Done():
+		}
+	}()
+
+	for {
+		qconn, err := ln.Accept(serveCtx)
+
+		if err != nil {
+			if serveCtx.Err() != nil {
+				return nil
+			}
+
+			return err
+		}
+
+		go func() {
+			if err := s.wt.ServeQUICConn(qconn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				s.log.Printf("serve QUIC connection from %s: %s", qconn.RemoteAddr(), sanitizeLog(err.Error(), 256))
+			}
+		}()
+	}
+}
+
 // Close shuts the server down and closes all client sessions.
 func (s *Server) Close() {
 	// Close is called by the owner and, on context cancellation, by the
-	// shutdown watcher; concurrent calls (a test's cleanup racing the
+	// shutdown watcher. Concurrent calls (a test's cleanup racing the
 	// watcher) must not double-close the channel or run the teardown twice.
 	s.closeOnce.Do(s.close)
 }
@@ -582,8 +774,9 @@ func (s *Server) close() {
 		_ = s.webui.srv.Shutdown(shutCtx)
 
 		cancel()
-
-		s.webui = nil
+		// Keep s.webui reachable: an in-flight request may still pass
+		// through webUIAuth while Shutdown is timing out, and clearing the
+		// pointer would race with its limiter access.
 	}
 
 	if s.wt != nil {
@@ -591,7 +784,7 @@ func (s *Server) close() {
 	}
 
 	if s.acme != nil {
-		s.acme.stop() // idempotent; also stopped on the Start error path
+		s.acme.stop() // idempotent. Also stopped on the Start error path
 	}
 
 	s.state.mu.Lock()
@@ -635,7 +828,7 @@ func (s *Server) buildTLS(cfg *config.File) (*tls.Config, *x509.Certificate, err
 			// surprising place for a private key (a restart from a
 			// different working directory loses it), so say exactly where
 			// it goes.
-			s.log.Printf("warning: no config file path set; ACME certificate assets (including the private key) will be stored in the CWD-relative directory %q - set the config file path so they live in a stable, known location", storagePath)
+			s.log.Printf("warning: no config file path set. ACME certificate assets (including the private key) will be stored in the CWD-relative directory %q - set the config file path so they live in a stable, known location", storagePath)
 		}
 
 		m, tlsCfg := newACMEManager(
@@ -694,10 +887,9 @@ func (s *Server) buildTLS(cfg *config.File) (*tls.Config, *x509.Certificate, err
 }
 
 // warnLegacyKeyTimestamps warns about registered clients whose entry carries
-// no server-recorded key creation time. For those entries the key-expiry
-// check falls back to the client's own signed creation claim, which a stolen
-// key could simply refresh - the expiry protection is weakened, so the
-// operator must be told (fail loud, not fail closed: the entry still works).
+// no server-recorded key creation time. Config validation rejects such
+// entries, but New can be called with an unvalidated config in tests or by an
+// embedder. Authentication refuses them (fail closed).
 func (s *Server) warnLegacyKeyTimestamps(cfg *config.File) {
 	var legacy []string
 
@@ -711,12 +903,24 @@ func (s *Server) warnLegacyKeyTimestamps(cfg *config.File) {
 		return
 	}
 
-	s.log.Printf("WARNING: %d registered client(s) have no server-recorded key creation time: %v. Key expiry is weakened for them: the client-signed creation time is trusted instead, so a stolen key can extend its own life. Re-add these clients (which stamps created-at) to restore the expiry.", len(legacy), legacy)
+	s.log.Printf("WARNING: %d registered client(s) have no server-recorded key creation time: %v. They will be refused authentication until re-added (which stamps created-at).", len(legacy), legacy)
 }
 
 // reload re-reads the configuration file, validates it, and swaps it in if
 // valid. Clients removed from the new config are disconnected.
 func (s *Server) reload() {
+	// Serialize the read + validate + swap with the web UI's config writers
+	// (which call reloadLocked while already holding configWriteMu). Without
+	// this, a watcher reload that read the old file could swap a stale config
+	// after a newer save, reverting a revoked client or regenerated join token.
+	configWriteMu.Lock()
+
+	defer configWriteMu.Unlock()
+
+	s.reloadLocked()
+}
+
+func (s *Server) reloadLocked() {
 	newCfg, err := config.LoadFile(s.opts.ConfigPath)
 
 	if err != nil {
@@ -730,6 +934,16 @@ func (s *Server) reload() {
 
 	s.state.cfg = newCfg
 
+	if old.Server.EffectiveListen() != newCfg.Server.EffectiveListen() {
+		s.log.Printf("WARNING: server.listen changed to %q. The active listener remains %q until restart", newCfg.Server.EffectiveListen(), old.Server.EffectiveListen())
+	}
+
+	if !reflect.DeepEqual(old.Server.TLS, newCfg.Server.TLS) {
+		s.log.Printf("WARNING: server.tls changed. The active TLS configuration remains in effect until restart")
+	}
+
+	serverNameChanged := old.Server.EffectiveName() != newCfg.Server.EffectiveName()
+
 	var evicted []*session
 
 	evictReason := "removed from config"
@@ -737,18 +951,32 @@ func (s *Server) reload() {
 	for name, sess := range s.state.live {
 		newClient := newCfg.ClientByName(name)
 
-		revoked := newClient == nil
+		revoked := serverNameChanged || newClient == nil
+		reason := "removed from config"
+
+		if serverNameChanged {
+			reason = "server name changed"
+		}
 
 		if !revoked {
 			if oldClient := old.ClientByName(name); oldClient != nil {
 				if oldClient.PublicKey != newClient.PublicKey || !oldClient.CreatedAt.Equal(newClient.CreatedAt) {
 					revoked = true
-					evictReason = "key changed in config"
+					reason = "key changed in config"
 				}
+			}
+
+			if !revoked && clientKeyExpired(newClient, time.Now(), newCfg.Server.EffectiveKeyExpiry()) {
+				revoked = true
+				reason = "key expired"
 			}
 		}
 
 		if revoked {
+			if evictReason == "" {
+				evictReason = reason
+			}
+
 			sess.close()
 
 			evicted = append(evicted, sess)
@@ -759,6 +987,10 @@ func (s *Server) reload() {
 	}
 
 	s.state.mu.Unlock()
+
+	if s.joinStore != nil {
+		s.joinStore.SetExpiry(newCfg.Server.EffectiveJoinRequestExpiry())
+	}
 
 	if len(evicted) > 0 {
 		names := make([]string, 0, len(evicted))
@@ -785,7 +1017,17 @@ func (s *Server) reload() {
 
 // handleSession runs the full umbralink protocol for one WebTransport session.
 func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, remoteIP string) {
-	defer s.releaseSession(remoteIP)
+	// Hold the global/per-IP session slot until the WebTransport session
+	// actually ends, not merely until this handler returns: the error and
+	// pending-approval paths keep the session alive for a short grace period
+	// to deliver the final control message, and must remain counted.
+	var releaseOnce sync.Once
+
+	release := func() {
+		releaseOnce.Do(func() { s.releaseSession(remoteIP) })
+	}
+
+	context.AfterFunc(wtsess.Context(), release)
 
 	ctx := wtsess.Context()
 
@@ -802,15 +1044,15 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 	cancelAccept()
 	if err != nil {
 		if ctx.Err() == nil {
-			s.log.Printf("accept control stream from %s: %v", remote, err)
+			s.logPreAuthf("accept control stream from %s: %s", remote, sanitizeLog(err.Error(), 256))
 		}
 
-		// The session upgraded but never opened a control stream. Nothing
-		// was sent to the peer, so once the grace window passes the
-		// fallback teardown may close the WebTransport session outright.
-		s.teardownAfter(wtsess, remote, s.snapshot().Server.EffectiveAuthTimeout(), func() {
-			_ = wtsess.CloseWithError(webtransport.SessionErrorCode(0), "session closed")
-		})
+		// The session upgraded but never opened a control stream. Nothing was
+		// sent to the peer, so close immediately instead of waiting through a
+		// second grace period.
+		_ = wtsess.CloseWithError(webtransport.SessionErrorCode(0), "session closed")
+
+		release()
 
 		return
 	}
@@ -824,12 +1066,25 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 		s.log.Printf("WARNING: session from %s negotiated non-hybrid key exchange group %s", remote, curve)
 	}
 
+	// Bind the authentication signature to this exact TLS connection so a
+	// malicious server cannot relay a client's signature to another server.
+	channelBinding, err := security.AuthChannelBinding(wtsess.SessionState().ConnectionState.TLS)
+
+	if err != nil {
+		s.log.Printf("auth channel binding failed for %s: %v", remote, err)
+		sess.close()
+
+		release()
+
+		return
+	}
+
 	// Background loops for data streams and datagrams sent by the client.
 	go s.acceptClientStreams(wtsess, ctx, sess)
 
 	go s.acceptClientDatagrams(wtsess, ctx)
 
-	auth, pending, err := s.handshake(sess, remote, isJoinPath)
+	auth, pending, err := s.handshake(sess, remote, isJoinPath, channelBinding)
 
 	if err != nil {
 		if errors.Is(err, errSilentAuthDrop) {
@@ -837,7 +1092,7 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 			// and carries no pre-authentication data, so no protocol reply
 			// is sent - even an error would let an attacker confirm the
 			// endpoint and probe client names.
-			s.log.Printf("dropping unauthenticated session from %s (no reply)", remote)
+			s.logPreAuthf("dropping unauthenticated session from %s (no reply)", remote)
 
 			sess.close()
 
@@ -845,15 +1100,15 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 		}
 
 		// The error text embeds the client's claimed name, which is
-		// attacker-controlled; sanitize it for the log ring.
-		sess.log.Printf("auth failed for %s: %v", remote, sanitizeLog(err.Error(), 512))
+		// attacker-controlled. Sanitize it for the log ring.
+		sess.logRateLimited("auth failed for %s: %s", remote, sanitizeLog(err.Error(), 512))
 		// Arm the teardown before sending so a stalled write cannot hold the
 		// session (and its session slot) forever.
 		s.teardownAfter(wtsess, remote, s.snapshot().Server.EffectiveAuthTimeout(), sess.close)
 
 		sess.sendErr("authentication failed: " + sanitizeLog(err.Error(), 512))
 
-		// End the control stream (FIN) so the client reads the error; a
+		// End the control stream (FIN) so the client reads the error. A
 		// session close capsule would reset the stream and hide the message.
 		sess.finishControl()
 
@@ -863,7 +1118,7 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 		sess.log.Printf("join request recorded for %q from %s (key-id %s)", pending.Name, remote, pending.ShortID())
 
 		// A healthy client closes the session itself once it has handled the
-		// result; tear it down ourselves if it does not (see teardownAfter).
+		// result. Tear it down ourselves if it does not (see teardownAfter).
 		// Armed before the send so a failed send cannot leave the session
 		// held open either.
 		s.teardownAfter(wtsess, remote, s.snapshot().Server.EffectiveAuthTimeout(), sess.close)
@@ -890,9 +1145,29 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 
 	sess.log.Printf("client %q authenticated (%s)", sess.name, remote)
 
-	s.register(sess)
+	// The outer transport must also use a hybrid post-quantum key exchange.
+	// The client enforces the same check. Rejecting here too keeps a legacy
+	// or downgraded client from establishing a classical-only session.
+	if curve := wtsess.SessionState().ConnectionState.TLS.CurveID; !security.IsHybridCurve(curve) {
+		sess.log.Printf("refusing session for %q: non-hybrid key exchange group %s", sess.name, curve)
+		sess.sendErr("a hybrid post-quantum key exchange group is required")
+		sess.finishControl()
+		s.teardownAfter(wtsess, remote, s.snapshot().Server.EffectiveAuthTimeout(), sess.close)
+
+		return
+	}
+
+	if !s.register(sess, auth.client) {
+		sess.log.Printf("client %q no longer matches the active configuration. Refusing session", sess.name)
+		sess.close()
+
+		return
+	}
 
 	defer s.unregister(sess)
+	defer sess.stopExpiryTimer()
+
+	s.armSessionExpiry(sess)
 
 	if err := sess.sendJSON(protocol.TypeAuthResult, &protocol.AuthResult{
 		OK:         true,
@@ -924,7 +1199,7 @@ func (s *Server) handleSession(wtsess *webtransport.Session, isJoinPath bool, re
 // well within the grace window. Without this teardown a peer that keeps its
 // QUIC connection alive (the client keep-alive pings reset the idle
 // timeout) would hold the session - its goroutines and up to
-// maxStreamsPerSession open streams - forever; and because the session slot
+// maxStreamsPerSession open streams - forever. And because the session slot
 // has already been released, the global and per-source-IP session caps no
 // longer count it, so one address could accumulate unbounded live sessions.
 // The check on the session context makes firing on an already-ended session a
@@ -941,12 +1216,37 @@ func (s *Server) teardownAfter(wtsess *webtransport.Session, remote string, grac
 	})
 }
 
+// clientKeyExpired reports whether a configured client's server-recorded
+// registration time is older than expiry. Legacy entries without a
+// server-recorded timestamp are handled by verifyAuth's signed-claim fallback.
+func clientKeyExpired(c *config.ClientConfig, now time.Time, expiry time.Duration) bool {
+	if c == nil || c.CreatedAt.IsZero() {
+		return false
+	}
+
+	return now.Sub(c.CreatedAt) > expiry
+}
+
 // register marks the session as the live session for its client, replacing
 // any previous session (which tears itself down through its own cleanup path).
-func (s *Server) register(sess *session) {
+// It re-validates the client against the current config under the state lock:
+// a config reload that revoked or replaced the client while the handshake was
+// in flight must not let the session register afterwards.
+func (s *Server) register(sess *session, authClient *config.ClientConfig) bool {
 	var old *session
 
 	s.state.mu.Lock()
+
+	cur := s.state.cfg.ClientByName(sess.name)
+
+	if cur == nil || authClient == nil ||
+		cur.PublicKey != authClient.PublicKey ||
+		!cur.CreatedAt.Equal(authClient.CreatedAt) ||
+		clientKeyExpired(cur, time.Now(), s.state.cfg.Server.EffectiveKeyExpiry()) {
+		s.state.mu.Unlock()
+
+		return false
+	}
 
 	if prev, ok := s.state.live[sess.name]; ok {
 		old = prev
@@ -959,7 +1259,7 @@ func (s *Server) register(sess *session) {
 	s.state.mu.Unlock()
 
 	if old != nil {
-		s.log.Printf("client %q re-authenticated; closing previous session", sess.name)
+		s.log.Printf("client %q re-authenticated. Closing previous session", sess.name)
 
 		old.close()
 	}
@@ -969,6 +1269,67 @@ func (s *Server) register(sess *session) {
 	s.wtSessions[sess.wt] = sess
 
 	s.wtSessionsMu.Unlock()
+
+	return true
+}
+
+// armSessionExpiry schedules session teardown at the configured key expiry.
+// The timer re-checks the live config when it fires (a reload may have
+// extended the expiry or the client may already be gone).
+func (s *Server) armSessionExpiry(sess *session) {
+	cfg := s.snapshot()
+	cur := cfg.ClientByName(sess.name)
+
+	sess.expiryMu.Lock()
+
+	if sess.expiryTimer != nil {
+		sess.expiryTimer.Stop()
+		sess.expiryTimer = nil
+	}
+
+	if cur == nil || cur.CreatedAt.IsZero() {
+		sess.expiryMu.Unlock()
+
+		return
+	}
+
+	until := time.Until(cur.CreatedAt.Add(cfg.Server.EffectiveKeyExpiry()))
+
+	if until <= 0 {
+		sess.expiryMu.Unlock()
+		sess.close()
+
+		return
+	}
+
+	sess.expiryTimer = time.AfterFunc(until, func() {
+		if s.sessionKeyInvalid(sess.name) {
+			sess.log.Printf("closing session for %q: key expired", sess.name)
+			sess.close()
+
+			return
+		}
+
+		s.armSessionExpiry(sess)
+	})
+	sess.expiryMu.Unlock()
+}
+
+// sessionKeyInvalid reports whether the authenticated session's client was
+// removed from the active config or its key has expired. Used by controlLoop
+// so a long-lived session cannot outlive the key-expiry policy indefinitely.
+func (s *Server) sessionKeyInvalid(name string) bool {
+	s.state.mu.RLock()
+
+	defer s.state.mu.RUnlock()
+
+	cur := s.state.cfg.ClientByName(name)
+
+	if cur == nil {
+		return true
+	}
+
+	return clientKeyExpired(cur, time.Now(), s.state.cfg.Server.EffectiveKeyExpiry())
 }
 
 // unregister removes the session if it is still the live one.
@@ -1088,7 +1449,7 @@ func (s *Server) sendTopologyTo(sess *session) {
 			top = stripServiceIcons(top)
 
 			if retryErr := sess.sendJSON(protocol.TypeTopology, &top); retryErr == nil {
-				s.log.Printf("topology for %s exceeded the %d-byte frame limit; sent without service icons",
+				s.log.Printf("topology for %s exceeded the %d-byte frame limit. Sent without service icons",
 					sess.name, protocol.MaxPayload)
 
 				return
@@ -1201,7 +1562,7 @@ func (s *Server) broadcastTopology() {
 				stripped := stripServiceIcons(g.top)
 
 				if data, err = protocol.EncodeJSON(stripped); err == nil {
-					s.log.Printf("topology exceeded the %d-byte frame limit; sent without service icons", protocol.MaxPayload)
+					s.log.Printf("topology exceeded the %d-byte frame limit. Sent without service icons", protocol.MaxPayload)
 
 					s.sendTopologyData(g.sessions, data)
 
@@ -1288,7 +1649,7 @@ func (s *Server) lookupWT(wtsess *webtransport.Session) *session {
 const maxStreamsPerSession = 256
 
 // acceptClientStreams accepts data streams opened by a client and routes them.
-// counter is the owning umbralink session; its open-stream count is used to
+// counter is the owning umbralink session. Its open-stream count is used to
 // enforce the per-session cap (streams that exceed it are closed immediately).
 func (s *Server) acceptClientStreams(wtsess *webtransport.Session, ctx context.Context, counter *session) {
 	for {
@@ -1324,10 +1685,16 @@ func (s *Server) routeClientStream(wtsess *webtransport.Session, str *webtranspo
 	src := s.lookupWT(wtsess)
 
 	if src == nil || src.name == "" {
-		return // not authenticated (yet); drop
+		return // not authenticated (yet). Drop
 	}
 
+	// A peer that opens a stream and never sends a data header must not pin
+	// a relay goroutine indefinitely.
+	_ = str.SetReadDeadline(time.Now().Add(5 * time.Second))
+
 	hdr, err := protocol.DecodeDataHeader(str)
+
+	_ = str.SetReadDeadline(time.Time{})
 
 	if err != nil {
 		return
@@ -1335,7 +1702,7 @@ func (s *Server) routeClientStream(wtsess *webtransport.Session, str *webtranspo
 
 	// A pairing stream carries the clients' end-to-end key-exchange
 	// handshake. It has no service port and is not subject to service access
-	// control; it is routed to the target client, which authenticates the
+	// control. It is routed to the target client, which authenticates the
 	// sender with its identity key.
 	if hdr.Proto == protocol.ProtoPair {
 		s.routePairing(src, str, hdr)
@@ -1347,19 +1714,17 @@ func (s *Server) routeClientStream(wtsess *webtransport.Session, str *webtranspo
 		return
 	}
 
-	if !s.canAccess(src.name, hdr.Target, hdr.Port, "tcp") {
-		// hdr.Target is chosen by the sending client; sanitize it for the
+	allowed, isServer, addr := s.authorizeTarget(src.name, hdr.Target, hdr.Port, "tcp")
+
+	if !allowed {
+		// hdr.Target is chosen by the sending client. Sanitize it for the
 		// log ring.
 		src.log.Printf("denied tcp tunnel %s -> %s:%d (no access or unknown service)", src.name, sanitizeLog(hdr.Target, 128), hdr.Port)
 		return
 	}
 
-	if hdr.Target == s.snapshot().Server.EffectiveName() {
+	if isServer {
 		// Target is the server itself: dial its local service.
-		cfg := s.snapshot()
-
-		addr := serviceListenAddressLocked(cfg, hdr.Target, hdr.Port, "tcp")
-
 		conn, err := net.DialTimeout("tcp", net.JoinHostPort(addr, fmt.Sprint(hdr.Port)), 5*time.Second)
 
 		if err != nil {
@@ -1380,6 +1745,18 @@ func (s *Server) routeClientStream(wtsess *webtransport.Session, str *webtranspo
 		src.log.Printf("tcp tunnel target %s is offline", sanitizeLog(hdr.Target, 128))
 		return
 	}
+
+	// Count server-opened relay streams against the destination session too:
+	// otherwise a client with access to any port of a peer could exhaust the
+	// peer's inbound QUIC stream quota and block other clients' tunnels.
+	if dst.incStreams() > maxStreamsPerSession {
+		dst.decStreams()
+
+		src.log.Printf("denied tcp tunnel %s -> %s: destination stream limit (%d) reached", src.name, sanitizeLog(hdr.Target, 128), maxStreamsPerSession)
+		return
+	}
+
+	defer dst.decStreams()
 
 	nstr, err := dst.wt.OpenStream()
 
@@ -1427,6 +1804,16 @@ func (s *Server) routePairing(src *session, str *webtransport.Stream, hdr protoc
 
 		return
 	}
+
+	if dst.incStreams() > maxStreamsPerSession {
+		dst.decStreams()
+
+		src.log.Printf("dropping pairing stream from %s: destination stream limit (%d) reached", src.name, maxStreamsPerSession)
+
+		return
+	}
+
+	defer dst.decStreams()
 
 	if !s.pairings.acquire(src.name, time.Now()) {
 		src.log.Printf("dropping pairing stream from %s: pairing rate limit reached", src.name)
@@ -1490,12 +1877,14 @@ func (s *Server) routeClientDatagram(wtsess *webtransport.Session, b []byte) {
 		return
 	}
 
-	if !s.canAccess(src.name, hdr.Target, hdr.Port, "udp") {
+	allowed, isServer, addr := s.authorizeTarget(src.name, hdr.Target, hdr.Port, "udp")
+
+	if !allowed {
 		return
 	}
 
-	if hdr.Target == s.snapshot().Server.EffectiveName() {
-		s.serverUDPWrite(src.name, hdr.Port, payload)
+	if isServer {
+		s.serverUDPWrite(src.name, addr, hdr.Port, payload)
 		return
 	}
 
@@ -1529,11 +1918,7 @@ type udpEntry struct {
 // serverUDPWrite forwards a datagram to one of the server's own local UDP
 // services. A per-(service, source client) UDP socket is kept so responses
 // come back to the right client.
-func (s *Server) serverUDPWrite(srcName string, port int, payload []byte) {
-	cfg := s.snapshot()
-
-	addr := serviceListenAddressLocked(cfg, cfg.Server.EffectiveName(), port, "udp")
-
+func (s *Server) serverUDPWrite(srcName, addr string, port int, payload []byte) {
 	key := fmt.Sprintf("%s:%d/%s", addr, port, srcName)
 
 	s.udpMu.Lock()
@@ -1598,7 +1983,7 @@ func (s *Server) serverUDPReadLoop(key string, entry *udpEntry, srcName string) 
 
 		ow := &writerAt{buf: &out}
 
-		// Response datagrams are addressed back to the source client; the
+		// Response datagrams are addressed back to the source client. The
 		// client resolves them against its own exposed services.
 		if err := protocol.EncodeDataHeader(ow, protocol.ProtoUDP, entry.port, srcName, s.snapshot().Server.EffectiveName()); err != nil {
 			continue

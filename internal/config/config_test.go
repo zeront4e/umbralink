@@ -25,8 +25,8 @@ func validConfigYAML() string {
 server:
   name: z
   listen: 0.0.0.0:8443
-  subnet: 127.0.0.0/24
-  local-ip: 127.0.0.4
+  subnet: 127.0.42.0/24
+  local-ip: 127.0.42.4
   tls:
     self-signed: true
     validity: 24h
@@ -36,12 +36,13 @@ server:
 clients:
   - name: a
     description: client A
-    local-ip: 127.0.0.2
+    local-ip: 127.0.42.2
     public-key: ` + security.EncodePublicKey(kp.PublicKey) + `
     created-at: 2026-01-01T00:00:00Z
   - name: b
-    local-ip: 127.0.0.3
+    local-ip: 127.0.42.3
     public-key: ` + security.EncodePublicKey(kp2.PublicKey) + `
+    created-at: 2026-01-01T00:00:00Z
 services:
   - name: http
     owner: z
@@ -80,7 +81,7 @@ func TestLoadValid(t *testing.T) {
 		t.Fatalf("clients = %d", len(f.Clients))
 	}
 
-	if f.ClientByName("a") == nil || f.ClientByName("a").LocalIP != "127.0.0.2" {
+	if f.ClientByName("a") == nil || f.ClientByName("a").LocalIP != "127.0.42.2" {
 		t.Fatal("client a missing")
 	}
 
@@ -111,7 +112,7 @@ func TestLoadValid(t *testing.T) {
 
 func TestServiceProbeInterval(t *testing.T) {
 	f, err := Load([]byte(`
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, service-probe-interval: 3s}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, service-probe-interval: 3s}
 `))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -129,74 +130,74 @@ func TestLoadInvalid(t *testing.T) {
 server: [
 `,
 		"dup client": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 clients:
-  - {name: a, local-ip: 127.0.0.2, public-key: ` + validKey + `}
-  - {name: a, local-ip: 127.0.0.3, public-key: ` + validKey + `}
+  - {name: a, local-ip: 127.0.42.2, public-key: ` + validKey + `}
+  - {name: a, local-ip: 127.0.42.3, public-key: ` + validKey + `}
 `,
 		"dup ip": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 clients:
-  - {name: a, local-ip: 127.0.0.2, public-key: ` + validKey + `}
-  - {name: b, local-ip: 127.0.0.2, public-key: ` + validKey + `}
+  - {name: a, local-ip: 127.0.42.2, public-key: ` + validKey + `}
+  - {name: b, local-ip: 127.0.42.2, public-key: ` + validKey + `}
 `,
 		"ip outside loopback": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 clients:
   - {name: a, local-ip: 10.0.0.2, public-key: ` + validKey + `}
 `,
 		"bad port": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 services:
   - {name: s, owner: z, ports: [{port: 99999, protocol: tcp}], access: all}
 `,
 		"bad protocol": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 services:
   - {name: s, owner: z, ports: [{port: 80, protocol: icmp}], access: all}
 `,
 		"unknown owner": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 services:
   - {name: s, owner: ghost, ports: [{port: 80, protocol: tcp}], access: all}
 `,
 		"unknown access client": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 clients:
-  - {name: a, local-ip: 127.0.0.2, public-key: ` + validKey + `}
+  - {name: a, local-ip: 127.0.42.2, public-key: ` + validKey + `}
 services:
   - {name: s, owner: z, ports: [{port: 80, protocol: tcp}], access: [ghost]}
 `,
 		"server ip collision": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.2}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.2}
 clients:
-  - {name: a, local-ip: 127.0.0.2, public-key: ` + validKey + `}
+  - {name: a, local-ip: 127.0.42.2, public-key: ` + validKey + `}
 `,
 		"client name equals server name": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}
 clients:
-  - {name: z, local-ip: 127.0.0.2, public-key: ` + validKey + `}
+  - {name: z, local-ip: 127.0.42.2, public-key: ` + validKey + `}
 `,
 		"negative service probe interval": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, service-probe-interval: -5s}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, service-probe-interval: -5s}
 `,
 		"acme: single label domain": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: localhost}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: localhost}}
 `,
 		"acme: uppercase domain": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: VPN.Example.COM}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: VPN.Example.COM}}
 `,
 		"acme: trailing dot": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: vpn.example.com.}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: vpn.example.com.}}
 `,
 		"acme: with self-signed": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: vpn.example.com, self-signed: true}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: vpn.example.com, self-signed: true}}
 `,
 		"acme: with cert/key": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: vpn.example.com, cert: /c.pem, key: /k.pem}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: vpn.example.com, cert: /c.pem, key: /k.pem}}
 `,
 		"acme: port out of range": `
-server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4, tls: {acme-domain: vpn.example.com, acme-http-port: 99999}}
+server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4, tls: {acme-domain: vpn.example.com, acme-http-port: 99999}}
 `,
 	}
 	for name, yamlSrc := range cases {
@@ -213,8 +214,8 @@ func TestACMEConfig(t *testing.T) {
 server:
   name: z
   listen: 0.0.0.0:8443
-  subnet: 127.0.0.0/24
-  local-ip: 127.0.0.4
+  subnet: 127.0.42.0/24
+  local-ip: 127.0.42.4
   tls:
     acme-domain: vpn.example.com
     acme-email: admin@example.com
@@ -241,8 +242,8 @@ server:
 server:
   name: z
   listen: 0.0.0.0:8443
-  subnet: 127.0.0.0/24
-  local-ip: 127.0.0.4
+  subnet: 127.0.42.0/24
+  local-ip: 127.0.42.4
   tls: {acme-domain: vpn.example.com}
 `))
 	if err != nil {
@@ -313,7 +314,7 @@ func TestParseDurationRejectsOverflow(t *testing.T) {
 // TestLoadRejectsSecondDocument covers multi-document YAML: anything after a
 // "---" separator must be an error, not silently ignored.
 func TestLoadRejectsSecondDocument(t *testing.T) {
-	base := `server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.0.0/24, local-ip: 127.0.0.4}`
+	base := `server: {name: z, listen: 127.0.0.1:8443, subnet: 127.0.42.0/24, local-ip: 127.0.42.4}`
 
 	if _, err := Load([]byte(base + "\n---\n" + base + "\n")); err == nil {
 		t.Fatal("Load accepted a second document")
@@ -332,7 +333,7 @@ func TestLoadRejectsSecondDocument(t *testing.T) {
 // TestValidateLocalIPRejectsNonIPv4 covers the mesh-address rule: local IPs
 // are IPv4-only, so IPv6 forms are rejected outright.
 func TestValidateLocalIPRejectsNonIPv4(t *testing.T) {
-	valid := []string{"127.0.0.4", "127.42.0.1"}
+	valid := []string{"127.0.42.4", "127.42.0.1"}
 
 	for _, ip := range valid {
 		if err := validateLocalIP(ip, "local-ip"); err != nil {
@@ -340,7 +341,7 @@ func TestValidateLocalIPRejectsNonIPv4(t *testing.T) {
 		}
 	}
 
-	invalid := []string{"::1", "2001:db8::4", "127.0.0.1:8443"}
+	invalid := []string{"::1", "2001:db8::4", "127.0.0.1:8443", "127.0.0.4", "127.0.1.1"}
 
 	for _, ip := range invalid {
 		if err := validateLocalIP(ip, "local-ip"); err == nil {
@@ -392,7 +393,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 
 func TestAccessMarshal(t *testing.T) {
 	f := &File{
-		Server:   ServerConfig{Name: "z", Listen: "127.0.0.1:8443", LocalIP: "127.0.0.4"},
+		Server:   ServerConfig{Name: "z", Listen: "127.0.0.1:8443", LocalIP: "127.0.42.4"},
 		Services: []ServiceConfig{{Name: "s", Owner: "z", Ports: []ServicePortConfig{{Port: 80, Protocol: "tcp"}}, Access: Access{All: true}}},
 	}
 
@@ -443,10 +444,10 @@ func TestJoinPathValidation(t *testing.T) {
 		token   string
 		wantErr bool
 	}{
-		{"", false},                             // empty = back-compat default path
-		{"abcdefgh", false},                     // 8 chars
+		{"", false},                             // empty = join requests disabled
 		{"abcdefgh23456789", false},             // 16 chars
 		{"abcdefghjkmnpqrstvwxyz23", false},     // 24 chars
+		{"abcdefgh", true},                      // 8 chars (too short)
 		{"abc", true},                           // too short
 		{"abcdefghjkmnpqrstvwxz23456789", true}, // 29 chars (too long)
 		{"ABCDEF23456789", true},                // uppercase not allowed
@@ -478,8 +479,8 @@ func TestJoinPathValidation(t *testing.T) {
 func TestEffectiveJoinPath(t *testing.T) {
 	f := NewDefault()
 
-	if got := f.Server.EffectiveJoinPath(); got != protocol.DefaultPath {
-		t.Fatalf("EffectiveJoinPath() = %q, want default %q", got, protocol.DefaultPath)
+	if got := f.Server.EffectiveJoinPath(); got != "" {
+		t.Fatalf("EffectiveJoinPath() with empty token = %q, want empty (joins disabled)", got)
 	}
 
 	f.Server.JoinPath = "abcdefgh23456789"
@@ -506,9 +507,9 @@ func TestNextFreeLocalIP(t *testing.T) {
 		t.Fatalf("NextFreeLocalIP = %q, %v; want 127.0.42.3", ip, err)
 	}
 
-	// Server IP outside the subnet does not block the sequence; the scan
+	// Server IP outside the subnet does not block the sequence. The scan
 	// starts at the first usable address of the subnet.
-	f.Server.LocalIP = "127.0.0.4"
+	f.Server.LocalIP = "127.0.42.4"
 
 	f.Clients = nil
 
