@@ -776,64 +776,198 @@ step_unit() {
 # renewal work either way. Trade-off: any local user on the box can then
 # bind that port - accepted on a single-purpose homeserver, and it keeps
 # working across kernel updates that break the capability path.
+ACME_SYSCTL_FILE="/etc/sysctl.d/90-acme-port80.conf"
+ACME_LIVE_PORT=""
+ACME_PERSISTED_PORT=""
+
+# probe_acme_port - collect the live and persisted
+# net.ipv4.ip_unprivileged_port_start in ONE root (remote_sudo) call, for
+# the same reason as probe_ufw: `sysctl` lives in /usr/sbin, which is not
+# on the SSH user's PATH, so a remote_exec probe as the SSH user fails
+# (masked by `|| true`) and the step re-applies on every run even though
+# the value is already set. Sets ACME_LIVE_PORT (the live kernel value)
+# and ACME_PERSISTED_PORT (empty when the persisted file is missing).
+# Returns 1 only when the live value cannot be read at all - a missing
+# persisted file is a legitimate mismatch, not a probe failure.
+probe_acme_port() {
+  ACME_LIVE_PORT=""; ACME_PERSISTED_PORT=""
+  local out live_section persisted_section
+  out="$(remote_sudo "
+echo \"@@ACME_LIVE@@\"
+sysctl -n net.ipv4.ip_unprivileged_port_start 2>&1 || echo \"@@ACME_LIVE_FAILED@@\"
+echo \"@@ACME_PERSISTED@@\"
+grep -E '^net\.ipv4\.ip_unprivileged_port_start=' '$ACME_SYSCTL_FILE' 2>/dev/null || true
+echo \"@@ACME_END@@\"
+")" || return 1
+  case "$out" in
+    *"@@ACME_END@@"*) ;;
+    *) return 1 ;;
+  esac
+  if grep -qF '@@ACME_LIVE_FAILED@@' <<< "$out"; then return 1; fi
+  live_section="$(printf '%s\n' "$out" | awk '/^@@ACME_LIVE@@$/{inb=1; next} /^@@ACME_PERSISTED@@$/{exit} inb')"
+  persisted_section="$(printf '%s\n' "$out" | awk '/^@@ACME_PERSISTED@@$/{inb=1; next} /^@@ACME_END@@$/{exit} inb')"
+  ACME_LIVE_PORT="$(printf '%s\n' "$live_section" | head -n1)"
+  ACME_PERSISTED_PORT="$(printf '%s\n' "$persisted_section" | awk -F= 'NF >= 2 {gsub(/["[:space:]]/, "", $2); print $2; exit}')"
+  if [[ -z "$ACME_LIVE_PORT" ]]; then return 1; fi
+  return 0
+}
+
+# acme_port_matches - true only when the live kernel value AND the
+# persisted file both carry the desired port (a live-only value is lost
+# on reboot; a file-only value is not in effect yet).
+acme_port_matches() {
+  [[ "$ACME_LIVE_PORT" == "$ACME_HTTP_PORT" ]] \
+    && [[ "$ACME_PERSISTED_PORT" == "$ACME_HTTP_PORT" ]]
+}
+
 step_acme_port() {
   if (( 10#$ACME_HTTP_PORT >= 1024 )); then
     ok "acme-http-port ${ACME_HTTP_PORT} is unprivileged - no port-80 mechanism needed"
     return
   fi
 
-  local sysctl_file="/etc/sysctl.d/90-acme-port80.conf"
-  local cur
-  cur="$(remote_exec "sysctl -n net.ipv4.ip_unprivileged_port_start 2>/dev/null" || true)"
-  if [[ "$cur" == "$ACME_HTTP_PORT" ]] \
-    && remote_exec "grep -qsF 'net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT}' '$sysctl_file'"; then
+  probe_acme_port \
+    || die "cannot inspect net.ipv4.ip_unprivileged_port_start as root on $SSH_TARGET - refusing to guess whether the ACME port mechanism is already in place (check sudo / sysctl availability)"
+
+  if acme_port_matches; then
     ok "net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} is set and persisted"
     return
   fi
 
+  [[ "$ACME_LIVE_PORT" == "$ACME_HTTP_PORT" ]] \
+    || warn "net.ipv4.ip_unprivileged_port_start is ${ACME_LIVE_PORT:-<unknown>}, expected ${ACME_HTTP_PORT} (live kernel value)"
+  [[ "$ACME_PERSISTED_PORT" == "$ACME_HTTP_PORT" ]] \
+    || warn "$ACME_SYSCTL_FILE does not persist net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} (found: ${ACME_PERSISTED_PORT:-<unset>})"
+
   plan "set net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} (the ACME HTTP-01 listener must bind port ${ACME_HTTP_PORT} without root; the unit's CAP_NET_BIND_SERVICE is not reliable on every kernel/systemd combo) - trade-off: any local user can then bind port ${ACME_HTTP_PORT}" || return
-  remote_sudo "printf '# umbralink ACME HTTP-01 binds :${ACME_HTTP_PORT} without the (unreliable) CAP_NET_BIND_SERVICE path\nnet.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT}\n' > '$sysctl_file' && sysctl -p '$sysctl_file'" \
+  remote_sudo "printf '# umbralink ACME HTTP-01 binds :${ACME_HTTP_PORT} without the (unreliable) CAP_NET_BIND_SERVICE path\nnet.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT}\n' > '$ACME_SYSCTL_FILE' && sysctl -p '$ACME_SYSCTL_FILE'" \
     || die "setting net.ipv4.ip_unprivileged_port_start failed"
-  done_change "net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} set and persisted in $sysctl_file"
+  # Re-probe as root: never report success on the apply command's exit
+  # status alone - the value must actually be live and persisted.
+  probe_acme_port \
+    || die "the sysctl was set but its state could not be re-inspected as root"
+  acme_port_matches \
+    || die "net.ipv4.ip_unprivileged_port_start did not take effect (live: ${ACME_LIVE_PORT:-<unknown>}, persisted: ${ACME_PERSISTED_PORT:-<unset>}, expected: ${ACME_HTTP_PORT})"
+  done_change "net.ipv4.ip_unprivileged_port_start=${ACME_HTTP_PORT} set and persisted in $ACME_SYSCTL_FILE"
 }
 
 # 11 - ufw
-step_ufw() {
-  local added in_pol out_pol active
-  ensure_coexisting_nf_rules
-  added="$(remote_exec "ufw show added 2>/dev/null" || true)"
-  in_pol="$(remote_exec "grep -E '^DEFAULT_INPUT_POLICY=' /etc/default/ufw 2>/dev/null" || true)"
-  out_pol="$(remote_exec "grep -E '^DEFAULT_OUTPUT_POLICY=' /etc/default/ufw 2>/dev/null" || true)"
-  active="$(remote_exec "ufw status 2>/dev/null | head -n1" || true)"
+#
+# The state probe MUST run as root. Every `ufw` query refuses to run for a
+# non-root user ("ERROR: You need to be root to run this script", on stderr,
+# empty stdout), so probing via remote_exec (the SSH user) always saw an
+# empty state - inactive, no rules - even on a box where all rules were
+# already present and the firewall was running. The old code suppressed
+# stderr and masked failures with `|| true`, turning that into a false
+# "missing rules" report and a redundant (lockout-risking) re-apply.
+UFW_STATUS=""
+UFW_IN_POL=""
+UFW_OUT_POL=""
+UFW_ENABLED=""
+UFW_ADDED=""
+UFW_RULES=()
 
-  local rules=(
-    "ufw allow 80/tcp"
+# probe_ufw - collect the live ufw state in ONE root (remote_sudo) call,
+# sentinel-delimited so a login banner or interleaved output cannot shift
+# the sections. Sets UFW_STATUS (first line of `ufw status`), UFW_IN_POL
+# and UFW_OUT_POL (values from /etc/default/ufw, quotes stripped),
+# UFW_ENABLED (the `ENABLED` value from /etc/ufw/ufw.conf - that is the
+# file `ufw enable`/`ufw disable` actually toggles, /etc/default/ufw has
+# no ENABLED line at all) and UFW_ADDED (the verbatim output of
+# `ufw show added`). Returns 1 if the state could not be taken - callers
+# must not treat that as "missing rules"; an unreadable state is a hard
+# error, not a prompt to re-apply.
+probe_ufw() {
+  UFW_STATUS=""; UFW_IN_POL=""; UFW_OUT_POL=""; UFW_ENABLED=""; UFW_ADDED=""
+  UFW_RULES=(
+    "ufw allow ${ACME_HTTP_PORT}/tcp"
     "ufw allow ${HTTP3_PORT}/udp"
     "ufw allow ${HTTP3_PORT}/tcp"
     "ufw allow from ${LAN_CIDR} to any port 22 proto tcp"
   )
+  local out status_section defaults_section
+  out="$(remote_sudo '
+echo "@@UFW_STATUS@@"
+ufw status 2>&1 || echo "@@UFW_STATUS_FAILED@@"
+echo "@@UFW_ADDED@@"
+ufw show added 2>&1 || echo "@@UFW_ADDED_FAILED@@"
+echo "@@UFW_DEFAULTS@@"
+grep -E "^(DEFAULT_INPUT_POLICY|DEFAULT_OUTPUT_POLICY)=" /etc/default/ufw 2>/dev/null || true
+grep -E "^ENABLED=" /etc/ufw/ufw.conf 2>/dev/null || true
+echo "@@UFW_END@@"
+')" || return 1
+  case "$out" in
+    *"@@UFW_END@@"*) ;;
+    *) return 1 ;;
+  esac
+  if grep -qF '@@UFW_STATUS_FAILED@@' <<< "$out" \
+    || grep -qF '@@UFW_ADDED_FAILED@@' <<< "$out"; then
+    return 1
+  fi
+  status_section="$(printf '%s\n' "$out" | awk '/^@@UFW_STATUS@@$/{inb=1; next} /^@@UFW_ADDED@@$/{exit} inb')"
+  UFW_ADDED="$(printf '%s\n' "$out" | awk '/^@@UFW_ADDED@@$/{inb=1; next} /^@@UFW_DEFAULTS@@$/{exit} inb')"
+  defaults_section="$(printf '%s\n' "$out" | awk '/^@@UFW_DEFAULTS@@$/{inb=1; next} /^@@UFW_END@@$/{exit} inb')"
+  UFW_STATUS="$(printf '%s\n' "$status_section" | head -n1)"
+  if [[ -z "$UFW_STATUS" ]]; then return 1; fi
+  UFW_IN_POL="$(printf '%s\n' "$defaults_section" | awk -F= '$1=="DEFAULT_INPUT_POLICY" {gsub(/"/,"",$2); print $2; exit}')"
+  UFW_OUT_POL="$(printf '%s\n' "$defaults_section" | awk -F= '$1=="DEFAULT_OUTPUT_POLICY" {gsub(/"/,"",$2); print $2; exit}')"
+  UFW_ENABLED="$(printf '%s\n' "$defaults_section" | awk -F= '$1=="ENABLED" {gsub(/"/,"",$2); print $2; exit}')"
+  return 0
+}
 
-  local missing_rules=() r
-  for r in "${rules[@]}"; do
-    grep -qF "$r" <<< "$added" || missing_rules+=("$r")
+# ufw_state_matches - true only when the probed state is exactly the
+# desired one: active (exact match - "Status: inactive" contains
+# "active"), the deny-in / allow-out defaults persisted in
+# /etc/default/ufw, ENABLED=yes in /etc/ufw/ufw.conf so the firewall
+# survives a reboot (a package reinstall can drop that line while the
+# unit stays enabled), and
+# every desired rule present as a whole `ufw show added` line. `ufw show
+# added` prints each rule in the canonical form `ufw <command>` (v4/v6
+# de-duplicated), so a whole-line match is exact - a substring match
+# could be satisfied by a different, longer rule.
+ufw_state_matches() {
+  [[ "$UFW_STATUS" == "Status: active" ]] \
+    && [[ "$UFW_IN_POL" == "DROP" ]] \
+    && [[ "$UFW_OUT_POL" == "ACCEPT" ]] \
+    && [[ "$UFW_ENABLED" == "yes" ]] || return 1
+  local r
+  for r in "${UFW_RULES[@]}"; do
+    grep -qxF "$r" <<< "$UFW_ADDED" || return 1
   done
+  return 0
+}
 
-  if [[ ${#missing_rules[@]} -eq 0 ]] \
-    && [[ "$in_pol" == *DROP* && "$out_pol" == *ACCEPT* ]] \
-    && [[ "$active" == *active* ]]; then
+step_ufw() {
+  ensure_coexisting_nf_rules
+
+  probe_ufw \
+    || die "cannot inspect the ufw state as root on $SSH_TARGET - refusing to guess whether the rules are already present (check sudo / ufw availability)"
+
+  if ufw_state_matches; then
     ok "ufw rules and defaults already match (firewall active)"
     return
   fi
 
-  [[ "$in_pol" == *DROP* ]] || warn "DEFAULT_INPUT_POLICY is not DROP"
-  [[ "$out_pol" == *ACCEPT* ]] || warn "DEFAULT_OUTPUT_POLICY is not ACCEPT"
-  [[ "$active" == *active* ]] || warn "ufw is not active yet"
+  [[ "$UFW_STATUS" == "Status: active" ]] || warn "ufw is not active (ufw status: ${UFW_STATUS:-<no output>})"
+  [[ "$UFW_IN_POL" == "DROP" ]] || warn "DEFAULT_INPUT_POLICY is ${UFW_IN_POL:-<unset>}, expected DROP"
+  [[ "$UFW_OUT_POL" == "ACCEPT" ]] || warn "DEFAULT_OUTPUT_POLICY is ${UFW_OUT_POL:-<unset>}, expected ACCEPT"
+  [[ "$UFW_ENABLED" == "yes" ]] || warn "ENABLED is ${UFW_ENABLED:-<unset>}, expected yes (firewall would not survive a reboot)"
+  local missing_rules=() r
+  for r in "${UFW_RULES[@]}"; do
+    grep -qxF "$r" <<< "$UFW_ADDED" || missing_rules+=("$r")
+  done
   if [[ ${#missing_rules[@]} -gt 0 ]]; then warn "missing rules: ${missing_rules[*]}"; fi
 
   warn "NOTE: enabling ufw denies everything not explicitly allowed - if LAN_CIDR (${LAN_CIDR}) does not cover your current SSH connection you will be locked out."
-  plan "configure ufw: deny incoming / allow outgoing; allow 80/tcp, ${HTTP3_PORT}/udp, ${HTTP3_PORT}/tcp; SSH only from ${LAN_CIDR}; enable the firewall" || return
-  remote_sudo "ufw default deny incoming && ufw default allow outgoing && ufw allow 80/tcp && ufw allow ${HTTP3_PORT}/udp && ufw allow ${HTTP3_PORT}/tcp && ufw allow from ${LAN_CIDR} to any port 22 proto tcp && ufw --force enable" \
+  plan "configure ufw: deny incoming / allow outgoing; allow ${ACME_HTTP_PORT}/tcp, ${HTTP3_PORT}/udp, ${HTTP3_PORT}/tcp; SSH only from ${LAN_CIDR}; enable the firewall" || return
+  remote_sudo "ufw default deny incoming && ufw default allow outgoing && ufw allow ${ACME_HTTP_PORT}/tcp && ufw allow ${HTTP3_PORT}/udp && ufw allow ${HTTP3_PORT}/tcp && ufw allow from ${LAN_CIDR} to any port 22 proto tcp && ufw --force enable" \
     || die "ufw configuration failed"
+  # Re-probe as root: never report success on the apply command's exit
+  # status alone - the firewall must actually be in the desired state.
+  probe_ufw \
+    || die "ufw was configured but its state could not be re-inspected as root"
+  ufw_state_matches \
+    || die "ufw configuration did not take effect (status: ${UFW_STATUS:-<unknown>}, input: ${UFW_IN_POL:-<unset>}, output: ${UFW_OUT_POL:-<unset>}, ENABLED: ${UFW_ENABLED:-<unset>})"
   done_change "ufw configured and enabled"
 }
 
