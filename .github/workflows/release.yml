@@ -250,7 +250,7 @@ jobs:
 
       # Build the custom F-Droid repository (index-v2 + index-v1 + signed
       # entry.jar/index-v1.jar + the APK copy) with the vendored
-      # tools/easy-fdroid-repo binary (release 1.0.0 of
+      # tools/easy-fdroid-repo binary (release 1.0.1 of
       # github.com/zeront4e/easy-fdroid-repo, committed - no build or
       # download at release time). Only stable releases go into the
       # F-Droid repository. The repository index is signed with the dedicated
