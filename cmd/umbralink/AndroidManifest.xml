@@ -15,11 +15,12 @@
 	    is the single source of truth for the version.
 	  * WAKE_LOCK + REQUEST_IGNORE_BATTERY_OPTIMIZATIONS back the
 	    background keep-alive (internal/keepalive).
-	  * The foreground service's android:foregroundServiceType attribute
-	    cannot be written by the Fyne CLI's manifest encoder (its resource
-	    table predates the attribute), so build-android.sh injects it into
-	    the compiled binary manifest via tools/manifestpatch (specialUse);
-	    the subtype <property> below is required for targetSdk 34+.
+	  * The foreground service's android:foregroundServiceType attribute and
+	    the <application> android:usesCleartextTraffic attribute cannot be
+	    written by the Fyne CLI's manifest encoder (its resource table
+	    predates both attributes), so build-android.sh injects them into
+	    the compiled binary manifest via tools/manifestpatch (specialUse /
+	    false); the subtype <property> below is required for targetSdk 34+.
 -->
 <manifest
 	xmlns:android="http://schemas.android.com/apk/res/android"
@@ -32,8 +33,7 @@
 		android:protectionLevel="signature" />
 
 	<application android:label="umbralink"
-		android:allowBackup="false"
-		android:usesCleartextTraffic="false">
+		android:allowBackup="false">
 		<!-- Android 16 (API 36) otherwise ignores screenOrientation and
 		     resizability restrictions on large screens. This app is
 		     portrait-only, so opt out using the documented platform property

@@ -83,13 +83,16 @@ func buildElemStart(nameIdx, attrNameIdx int) []byte {
 	return out
 }
 
-// buildTestManifest assembles a minimal binary manifest: a <manifest> root
-// and one <service package="..."> element without foregroundServiceType.
+// buildTestManifest assembles a minimal binary manifest: a <manifest> root,
+// one <service package="..."> element without foregroundServiceType, and one
+// <application package="..."> element without usesCleartextTraffic.
 func buildTestManifest() []byte {
-	pool := buildStringPoolUTF16([]string{"", "manifest", "service", androidNSURI, "package"})
-	rm := buildResourceMap(len([]string{"", "manifest", "service", androidNSURI, "package"}))
+	names := []string{"", "manifest", "service", androidNSURI, "package", "application"}
+	pool := buildStringPoolUTF16(names)
+	rm := buildResourceMap(len(names))
 	e1 := buildElemStart(1, 0) // <manifest>
 	e2 := buildElemStart(2, 4) // <service package="...">
+	e3 := buildElemStart(5, 4) // <application package="...">
 
 	out := make([]byte, 8)
 	binary.LittleEndian.PutUint16(out[0:], chunkXMLFile)
@@ -98,8 +101,45 @@ func buildTestManifest() []byte {
 	out = append(out, rm...)
 	out = append(out, e1...)
 	out = append(out, e2...)
+	out = append(out, e3...)
 	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)))
 	return out
+}
+
+// elemAttrs returns the attributes of the first element named elemName in a
+// patched manifest, as (pool name, typed-value type, typed-value) triples.
+func elemAttrs(t *testing.T, m []byte, elemName string) [][3]any {
+	t.Helper()
+	poolSize := int(binary.LittleEndian.Uint32(m[12:]))
+	pool, err := parseStringPool(m[8 : 8+poolSize])
+	if err != nil {
+		t.Fatalf("parse pool: %v", err)
+	}
+	size := int(binary.LittleEndian.Uint32(m[4:]))
+	for p := 8 + poolSize; p < size; {
+		csz := int(binary.LittleEndian.Uint32(m[p+4:]))
+		if binary.LittleEndian.Uint16(m[p:]) == chunkElemStart {
+			name := int(binary.LittleEndian.Uint32(m[p+20:]))
+			if name < len(pool.strings) && pool.strings[name] == elemName {
+				attrSize := int(binary.LittleEndian.Uint16(m[p+26:]))
+				attrCount := int(binary.LittleEndian.Uint16(m[p+28:]))
+				var attrs [][3]any
+				for i := 0; i < attrCount; i++ {
+					a := m[p+36+i*attrSize:]
+					idx := int(binary.LittleEndian.Uint32(a[4:]))
+					nm := "<oob>"
+					if idx < len(pool.strings) {
+						nm = pool.strings[idx]
+					}
+					attrs = append(attrs, [3]any{nm, a[15], binary.LittleEndian.Uint32(a[16:])})
+				}
+				return attrs
+			}
+		}
+		p += csz
+	}
+	t.Fatalf("element <%s> not found", elemName)
+	return nil
 }
 
 func TestPatchManifestAddsAttribute(t *testing.T) {
@@ -124,6 +164,63 @@ func TestPatchManifestAddsAttribute(t *testing.T) {
 		t.Fatalf("re-patch: %v", err)
 	} else if summary2 != "no change" {
 		t.Fatalf("re-patch summary = %q, want %q", summary2, "no change")
+	}
+}
+
+func TestPatchManifestAddsBothAttributes(t *testing.T) {
+	m := buildTestManifest()
+
+	newM, summary, err := patchManifest(m, false)
+	if err != nil {
+		t.Fatalf("patch: %v", err)
+	}
+	if !strings.Contains(summary, "foregroundServiceType") || !strings.Contains(summary, "usesCleartextTraffic") {
+		t.Fatalf("summary should name both injections: %s", summary)
+	}
+
+	svc := elemAttrs(t, newM, "service")
+	if len(svc) != 2 {
+		t.Fatalf("service attrs = %v, want 2 (package + foregroundServiceType)", svc)
+	}
+	if svc[1][0] != "foregroundServiceType" || svc[1][1] != byte(valueTypeIntHex) || svc[1][2] != uint32(fgsTypeSpecialUse) {
+		t.Fatalf("service attr = %v, want foregroundServiceType INT_HEX %x", svc[1], fgsTypeSpecialUse)
+	}
+
+	app := elemAttrs(t, newM, "application")
+	if len(app) != 2 {
+		t.Fatalf("application attrs = %v, want 2 (package + usesCleartextTraffic)", app)
+	}
+	if app[1][0] != "usesCleartextTraffic" || app[1][1] != byte(valueTypeIntBool) || app[1][2] != uint32(0) {
+		t.Fatalf("application attr = %v, want usesCleartextTraffic INT_BOOL 0 (false)", app[1])
+	}
+
+	// The resource map must resolve both new pool indices to their IDs.
+	poolSize := int(binary.LittleEndian.Uint32(newM[12:]))
+	pool, err := parseStringPool(newM[8 : 8+poolSize])
+	if err != nil {
+		t.Fatalf("parse pool: %v", err)
+	}
+	rmOff := 8 + poolSize
+	rm, err := parseResourceMap(newM[rmOff:])
+	if err != nil {
+		t.Fatalf("parse resource map: %v", err)
+	}
+	for _, want := range []struct {
+		name string
+		id   uint32
+	}{
+		{"foregroundServiceType", attrForegroundService},
+		{"usesCleartextTraffic", attrUsesCleartextTraffic},
+	} {
+		idx := -1
+		for i, s := range pool.strings {
+			if s == want.name {
+				idx = i
+			}
+		}
+		if idx < 0 || idx >= len(rm.entries) || rm.entries[idx] != want.id {
+			t.Fatalf("resource map[%s] = %v, want %x (idx %d, map %v)", want.name, idx, want.id, idx, rm.entries)
+		}
 	}
 }
 

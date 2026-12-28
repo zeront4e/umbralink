@@ -1,29 +1,33 @@
-// Command manifestpatch adds the android:foregroundServiceType="specialUse"
-// attribute to the <service> element of an already-built APK's binary
-// AndroidManifest.xml.
+// Command manifestpatch adds attributes to an already-built APK's binary
+// AndroidManifest.xml that the Fyne CLI's manifest encoder cannot write:
+//
+//   - android:foregroundServiceType="specialUse" on the <service> element,
+//   - android:usesCleartextTraffic="false" on the <application> element.
 //
 // Why it exists: the Fyne CLI's manifest encoder (fyne.io/tools binres)
-// predates the foregroundServiceType attribute - its resource table (which
-// must already contain every android: attribute name that is referenced) does
-// not, so the encoder errors on it. The attribute is therefore injected into
-// the *compiled* binary manifest after the fact, here.
+// uses an embedded resource table that predates both attributes - it does
+// not contain their names, so encoding the source manifest with either
+// attribute fails with `failed to find table ref by "attr/..."`. The
+// attributes are therefore injected into the *compiled* binary manifest
+// after the fact, here, instead of being written in the source manifest.
 //
 // The binary manifest (ResXMLTree / AXML) resolves an attribute's resource
 // ID from a two-level lookup: the attribute's name field is a string-pool
 // index, and a resource-map chunk (type 0x0180) maps pool index -> resource
 // ID for the leading run of android: attribute names. The framework does a
 // dense map[poolIndex] lookup (verified against aapt2, which uses the same
-// androidfw parser). This tool therefore:
+// androidfw parser). This tool therefore, for each missing attribute:
 //
-//  1. appends "foregroundServiceType" to the string pool (UTF-16 or UTF-8,
+//  1. appends the attribute name to the string pool (UTF-16 or UTF-8,
 //     matching the existing pool),
 //  2. extends the resource map to cover the new pool index, padding the
-//     intermediate indices with 0 and setting the new one to 0x01010599
-//     (android:foregroundServiceType),
+//     intermediate indices with 0 and setting the new one to the
+//     attribute's resource ID,
 //  3. appends the attribute record (ns = the android: namespace string-pool
 //     index, name = the new pool index, rawValue = null, typed value =
-//     INT_HEX 0x40000000 = FOREGROUND_SERVICE_TYPE_SPECIAL_USE) to the
-//     service's start element, and
+//     INT_HEX 0x40000000 = FOREGROUND_SERVICE_TYPE_SPECIAL_USE, or
+//     INT_BOOL 0 for usesCleartextTraffic) to the element's start chunk,
+//     and
 //  4. rewrites the chunk sizes and the file.
 //
 // Only the AndroidManifest.xml entry is rewritten. Every other entry, its
@@ -45,6 +49,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -62,15 +67,49 @@ const (
 const flagStringPoolUTF8 = 1 << 8
 
 // Res_value typed-value types.
-const valueTypeIntHex = 0x11
+const (
+	valueTypeIntHex  = 0x11
+	valueTypeIntBool = 0x12
+)
 
 // Resource IDs / constants.
 const (
-	androidNSURI          = "http://schemas.android.com/apk/res/android"
-	attrForegroundService = 0x01010599 // android:foregroundServiceType
-	fgsTypeSpecialUse     = 0x40000000 // ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE (1<<30)
-	noRef                 = 0xFFFFFFFF
+	androidNSURI             = "http://schemas.android.com/apk/res/android"
+	attrForegroundService    = 0x01010599 // android:foregroundServiceType
+	attrUsesCleartextTraffic = 0x010104ec // android:usesCleartextTraffic
+	fgsTypeSpecialUse        = 0x40000000 // ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE (1<<30)
+	noRef                    = 0xFFFFFFFF
 )
+
+// injection is one attribute manifestpatch adds to the first element with
+// the given name that does not already carry it.
+type injection struct {
+	elemName  string
+	attrName  string
+	resID     uint32
+	valueType byte
+	value     uint32
+	summary   string
+}
+
+var injections = []injection{
+	{
+		elemName:  "service",
+		attrName:  "foregroundServiceType",
+		resID:     attrForegroundService,
+		valueType: valueTypeIntHex,
+		value:     fgsTypeSpecialUse,
+		summary:   "foregroundServiceType=specialUse on <service>",
+	},
+	{
+		elemName:  "application",
+		attrName:  "usesCleartextTraffic",
+		resID:     attrUsesCleartextTraffic,
+		valueType: valueTypeIntBool,
+		value:     0, // false
+		summary:   "usesCleartextTraffic=false on <application>",
+	},
+}
 
 func main() {
 	verbose := flag.Bool("v", false, "verbose")
@@ -390,8 +429,9 @@ func parseResourceMap(b []byte) (*resourceMap, error) {
 }
 
 // hasAttrResourceID reports whether the element's attributes include one whose
-// name resolves (via the resource map) to resID.
-func hasAttrResourceID(m []byte, elemOff, elemSize int, pool *stringPool, rm *resourceMap, resID uint32) bool {
+// name resolves (via the resource map) to resID, or whose string-pool name
+// is attrName.
+func hasAttrResourceID(m []byte, elemOff, elemSize int, pool *stringPool, rm *resourceMap, resID uint32, attrName string) bool {
 	// The element's own layout: the name ends at offset 24, the attribute
 	// counts live at 26/28, and the attribute region starts at 36.
 	if elemSize < 36 {
@@ -409,7 +449,7 @@ func hasAttrResourceID(m []byte, elemOff, elemSize int, pool *stringPool, rm *re
 		if rm != nil && nameIdx < len(rm.entries) && rm.entries[nameIdx] == resID {
 			return true
 		}
-		if nameIdx < len(pool.strings) && pool.strings[nameIdx] == "foregroundServiceType" {
+		if nameIdx < len(pool.strings) && pool.strings[nameIdx] == attrName {
 			return true
 		}
 	}
@@ -443,9 +483,12 @@ func patchManifest(m []byte, verbose bool) ([]byte, string, error) {
 	}
 
 	var (
-		rm       *resourceMap
-		service  = -1
-		services = 0
+		rm      *resourceMap
+		seen    = make(map[string]int)
+		pending = make([]pendingPatch, 0, len(injections))
+		// pendingByInj records whether an injection already found its
+		// target element, so only the first matching element is patched.
+		pendingByInj = make(map[injection]bool)
 	)
 	p := 8 + int(u32(m, 12))
 	for p < size {
@@ -478,22 +521,31 @@ func patchManifest(m []byte, verbose bool) ([]byte, string, error) {
 				return nil, "", fmt.Errorf("element start chunk at offset %d has invalid attributes", p)
 			}
 			name := int(u32(m, p+20))
-			if name < len(pool.strings) && pool.strings[name] == "service" {
-				services++
-				if service < 0 && !hasAttrResourceID(m, p, csz, pool, rm, attrForegroundService) {
-					service = p
+			if name >= len(pool.strings) {
+				continue
+			}
+			for _, inj := range injections {
+				if pool.strings[name] != inj.elemName {
+					continue
+				}
+				seen[inj.elemName]++
+				if !pendingByInj[inj] && !hasAttrResourceID(m, p, csz, pool, rm, inj.resID, inj.attrName) {
+					pendingByInj[inj] = true
+					pending = append(pending, pendingPatch{off: p, inj: inj})
 				}
 			}
 		}
 		p += csz
 	}
 
-	if services == 0 {
-		return nil, "", fmt.Errorf("no <service> element found in the manifest")
+	for _, inj := range injections {
+		if seen[inj.elemName] == 0 {
+			return nil, "", fmt.Errorf("no <%s> element found in the manifest", inj.elemName)
+		}
 	}
-	if service < 0 {
+	if len(pending) == 0 {
 		if verbose {
-			fmt.Println("manifestpatch: <service> already has foregroundServiceType")
+			fmt.Println("manifestpatch: all injected attributes already present")
 		}
 		return m, "no change", nil
 	}
@@ -514,28 +566,45 @@ func patchManifest(m []byte, verbose bool) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("android: namespace URI not found in the string pool")
 	}
 
-	// Grow the pool with the new attribute name.
-	newIdx := pool.count
-	newData, newOffset := pool.addAppended("foregroundServiceType")
-	pool.count++
-	pool.strings = append(pool.strings, "foregroundServiceType")
-	pool.iis = append(pool.iis, uint32(newOffset))
-	pool.data = newData
-	pool.stringsStart = 28 + pool.count*4
-
-	// Extend the resource map to cover newIdx.
-	for len(rm.entries) < newIdx {
-		rm.entries = append(rm.entries, 0)
+	// Grow the pool with each missing attribute name (reusing an existing
+	// pool entry if the name is already there) and record its pool index.
+	oldPoolCount := pool.count
+	poolIdx := make(map[injection]uint32, len(pending))
+	for _, pp := range pending {
+		idx, ok := slicesIndex(pool.strings, pp.inj.attrName)
+		if !ok {
+			newData, newOffset := pool.addAppended(pp.inj.attrName)
+			pool.count++
+			pool.strings = append(pool.strings, pp.inj.attrName)
+			pool.iis = append(pool.iis, uint32(newOffset))
+			pool.data = newData
+			pool.stringsStart = 28 + pool.count*4
+			idx = pool.count - 1
+		}
+		poolIdx[pp.inj] = uint32(idx)
 	}
-	rm.entries = append(rm.entries, attrForegroundService)
 
-	// Rebuild the three modified chunks and reassemble.
+	// Extend the resource map to cover each new pool index, padding the
+	// intermediate indices with 0 and setting the new ones to the
+	// attribute's resource ID.
+	for _, pp := range pending {
+		idx := poolIdx[pp.inj]
+		for uint32(len(rm.entries)) <= idx {
+			rm.entries = append(rm.entries, 0)
+		}
+		rm.entries[idx] = pp.inj.resID
+	}
+
+	// Rebuild the modified chunks and reassemble.
+	replacements := make(map[int][]byte, len(pending))
+	for _, pp := range pending {
+		elemSize := int(u32(m, pp.off+4))
+		replacements[pp.off] = addAttribute(m[pp.off:pp.off+elemSize], androidNS, poolIdx[pp.inj], pp.inj.valueType, pp.inj.value)
+	}
 	newPool := pool.build()
 	newMap := rm.build()
-	svcSize := int(u32(m, service+4))
-	newService := addAttribute(m[service:service+svcSize], androidNS, uint32(newIdx))
 
-	out := make([]byte, 0, size+64)
+	out := make([]byte, 0, size+64*len(pending))
 	out = append(out, m[:8]...)
 	out = append(out, newPool...)
 	p = 8 + int(u32(m, 12))
@@ -550,25 +619,47 @@ func patchManifest(m []byte, verbose bool) ([]byte, string, error) {
 		switch {
 		case typ == chunkResourceMap:
 			out = append(out, newMap...)
-		case typ == chunkElemStart && p == service:
-			out = append(out, newService...)
+		case typ == chunkElemStart:
+			if repl, ok := replacements[p]; ok {
+				out = append(out, repl...)
+			} else {
+				out = append(out, m[p:p+csz]...)
+			}
 		default:
 			out = append(out, m[p:p+csz]...)
 		}
 		p += csz
 	}
 	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)))
-	return out, fmt.Sprintf("added foregroundServiceType=specialUse to <service> (pool %d -> %d strings, map %d entries)", newIdx, pool.count, len(rm.entries)), nil
+	parts := make([]string, 0, len(pending))
+	for _, pp := range pending {
+		parts = append(parts, pp.inj.summary)
+	}
+	return out, fmt.Sprintf("added %s (pool %d -> %d strings, map %d entries)", strings.Join(parts, "; "), oldPoolCount, pool.count, len(rm.entries)), nil
 }
 
-// addAttribute appends a foregroundServiceType attribute to a start-element
-// chunk, returning the new chunk. The attribute: ns = androidNS (pool index),
-// name = nameIdx (pool index), rawValue = null, typed value = INT_HEX
-// fgsTypeSpecialUse. The element layout is: header (type, headerSize, size),
-// lineNumber, comment, ns, name, attributeStart (u16), attributeSize (u16),
-// attributeCount (u16), idIndex (u16), classIndex (u16), styleIndex (u16),
-// then the attribute records.
-func addAttribute(elem []byte, androidNS, nameIdx uint32) []byte {
+// pendingPatch is one element chunk awaiting an injected attribute.
+type pendingPatch struct {
+	off int
+	inj injection
+}
+
+func slicesIndex(ss []string, want string) (int, bool) {
+	for i, s := range ss {
+		if s == want {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// addAttribute appends an attribute to a start-element chunk, returning the
+// new chunk. The attribute: ns = androidNS (pool index), name = nameIdx (pool
+// index), rawValue = null, typed value = (valueType, value). The element
+// layout is: header (type, headerSize, size), lineNumber, comment, ns, name,
+// attributeStart (u16), attributeSize (u16), attributeCount (u16), idIndex
+// (u16), classIndex (u16), styleIndex (u16), then the attribute records.
+func addAttribute(elem []byte, androidNS, nameIdx uint32, valueType byte, value uint32) []byte {
 	oldSize := int(u32(elem, 4))
 	attrCount := int(u16(elem, 28))
 
@@ -578,8 +669,8 @@ func addAttribute(elem []byte, androidNS, nameIdx uint32) []byte {
 	binary.LittleEndian.PutUint32(attr[8:], noRef)
 	binary.LittleEndian.PutUint16(attr[12:], 8) // Res_value size
 	attr[14] = 0                                // res0
-	attr[15] = valueTypeIntHex
-	binary.LittleEndian.PutUint32(attr[16:], fgsTypeSpecialUse)
+	attr[15] = valueType
+	binary.LittleEndian.PutUint32(attr[16:], value)
 
 	out := make([]byte, oldSize+20)
 	copy(out, elem)

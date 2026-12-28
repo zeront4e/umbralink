@@ -10,9 +10,10 @@
 # custom Java (the foreground service plus the camera and
 # notification-permission trampolines, cmd/umbralink/android/*.java) is
 # compiled and injected as classes2.dex (the Fyne packager does not compile
-# custom Java); the android:foregroundServiceType attribute is injected into
-# the compiled binary manifest via tools/manifestpatch (the Fyne manifest
-# encoder predates the attribute); and it is re-signed with the release
+# custom Java); the android:foregroundServiceType and
+# android:usesCleartextTraffic attributes are injected into the compiled
+# binary manifest via tools/manifestpatch (the Fyne manifest encoder
+# predates both attributes); and it is re-signed with the release
 # signing key.
 #
 # Signing: by default the key + certificate are read from
@@ -233,11 +234,12 @@ PY
 rm -rf "$CAMWORK"
 
 # Inject the android:foregroundServiceType="specialUse" attribute into the
-# compiled binary manifest. The Fyne manifest encoder predates the attribute
-# (its resource table cannot reference it), so it is added to the <service>
-# element after the fact. It runs after apkpatch (which drops the stale v1
-# signature) and before zipalign, so the re-aligned, re-signed APK carries the
-# patched manifest.
+# <service> element and android:usesCleartextTraffic="false" into the
+# <application> element of the compiled binary manifest. The Fyne manifest
+# encoder predates both attributes (its resource table cannot reference
+# them), so they are added after the fact. It runs after apkpatch (which
+# drops the stale v1 signature) and before zipalign, so the re-aligned,
+# re-signed APK carries the patched manifest.
 go run ./tools/manifestpatch dist/umbralink.apk
 
 "$BT/zipalign" -f 4 dist/umbralink.apk dist/umbralink-aligned.apk

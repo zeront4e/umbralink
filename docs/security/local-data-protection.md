@@ -119,8 +119,11 @@ Source: `internal/client/trust.go`.
 
 ## Android and desktop platform posture
 
-* `cmd/umbralink/AndroidManifest.xml`: `android:allowBackup="false"` and
-  `android:usesCleartextTraffic="false"`. Exported internal activities/service/
+* `cmd/umbralink/AndroidManifest.xml`: `android:allowBackup="false"`, and
+  `android:usesCleartextTraffic="false"` on `<application>` - injected into
+  the compiled binary manifest by `tools/manifestpatch`, because the Fyne
+  CLI's binres resource table predates the attribute (writing it in the
+  source manifest fails `fyne package`). Exported internal activities/service/
   receiver are protected by the signature-level
   `io.umbralink.permission.INTERNAL`; `NotificationContentProvider` is
   read-only and hash-path validated. `ShortcutLaunchActivity` validates IDs/

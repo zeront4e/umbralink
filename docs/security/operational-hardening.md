@@ -66,7 +66,9 @@ see the other files in this directory.
   blocking. Artifact upload fails if missing. Android signing keys from
   actions secrets with `set +x`, 0700/0600 temp, cleanup. APK re-signed +
   F-Droid index signed. Cosign bundles for release assets.
-* Android manifest: `allowBackup="false"`, `usesCleartextTraffic="false"`,
+* Android manifest: `allowBackup="false"`, `usesCleartextTraffic="false"`
+  (injected post-package by `tools/manifestpatch`; Fyne's binres table
+  predates it),
   signature permission on internal exported components, read-only hash-named
   notification provider, validated shortcut activity.
 * Git hygiene: `.gitignore` excludes generated keys/certs (`*.key`, `*.crt`,
