@@ -120,7 +120,7 @@ load_env() {
     # Only the documented keys may be set from .env; otherwise a planted file
     # could overwrite PATH/IFS/BASH_ENV and execute code.
     case "$key" in
-      SSH_HOST|SSH_PORT|SSH_USER|SSH_KEY_PATH|TARGET_USER|DOMAIN|ACME_EMAIL|SERVER_NAME|LISTEN_ADDR|ACME_HTTP_PORT|SUBNET|LOCAL_IP|KEY_EXPIRY|MAX_SESSIONS|WEBUI_LISTEN|LAN_CIDR|TARGET_ARCH) ;;
+      SSH_HOST|SSH_PORT|SSH_USER|SSH_KEY_PATH|TARGET_USER|DOMAIN|ACME_EMAIL|SERVER_NAME|LISTEN_ADDR|HTTP3_PORT|ACME_HTTP_PORT|SUBNET|LOCAL_IP|KEY_EXPIRY|MAX_SESSIONS|WEBUI_LISTEN|LAN_CIDR|TARGET_ARCH) ;;
       *) warn "ignoring unknown key in ${ENV_FILE}: ${key}"; continue ;;
     esac
     # strip one pair of matching quotes, if present
@@ -185,10 +185,14 @@ fi
 if ! [[ "$ACME_HTTP_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$ACME_HTTP_PORT < 1 || 10#$ACME_HTTP_PORT > 65535 )); then
   die "ACME_HTTP_PORT must be an integer 1-65535 (got: $ACME_HTTP_PORT)"
 fi
-if ! [[ "$LISTEN_ADDR" =~ ^[A-Za-z0-9.:\[\]-]+$ ]] || [[ "$LISTEN_ADDR" == *" "* ]]; then
+# NB: in bash ERE a backslash-escaped bracket inside [...] (the old
+# [A-Za-z0-9.:\[\]-]) makes the whole class match nothing, so every
+# address was rejected. A ']' in first position and an unescaped '['
+# are literal, and a '-' last is literal too.
+if ! [[ "$LISTEN_ADDR" =~ ^[]A-Za-z0-9.:[-]+$ ]]; then
   die "LISTEN_ADDR must be a host:port address without shell metacharacters (got: $LISTEN_ADDR)"
 fi
-if [[ "$WEBUI_LISTEN" != "off" ]] && ! [[ "$WEBUI_LISTEN" =~ ^[A-Za-z0-9.:\[\]-]+$ ]]; then
+if [[ "$WEBUI_LISTEN" != "off" ]] && ! [[ "$WEBUI_LISTEN" =~ ^[]A-Za-z0-9.:[-]+$ ]]; then
   die "WEBUI_LISTEN must be a host:port address without shell metacharacters, or off (got: $WEBUI_LISTEN)"
 fi
 if ! [[ "$SUBNET" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/[0-9]{1,2}$ ]]; then
