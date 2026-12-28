@@ -349,7 +349,7 @@ func (a *App) updateLogNotice() bool {
 	case !a.loggingEnabled():
 		text = "Logging is off - new entries are not recorded. Existing entries stay available below."
 	case a.logbook.Err() != nil:
-		text = "The log file could not be written (" + a.logbook.Err().Error() + "); entries are kept in memory for this session only."
+		text = "The log file could not be written (" + a.logbook.Err().Error() + "). Entries are kept in memory for this session only."
 	case a.logTotal > maxLogRendered:
 		text = fmt.Sprintf("Showing the most recent %d of %d entries - narrow the time span to see the older ones.",
 			a.logShown, a.logTotal)

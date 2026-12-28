@@ -919,7 +919,7 @@ func (w logLineWriter) Write(p []byte) (int, error) {
 }
 
 // repointLogbook switches the log history to dir (used when the user changes
-// the data directory). The old history stays on disk where it was; the new
+// the data directory). The old history stays on disk where it was. The new
 // directory's history is loaded, and every logger - including sessions that
 // are already running - writes there from now on. UI thread.
 func (a *App) repointLogbook(dir string) {

@@ -1,8 +1,8 @@
 # Server
 
 Details for running and configuring the headless server. The quick start in
-the main [README](../README.md) gets you from zero to a connected client;
-this page is the reference.
+the main [README](../README.md) gets you from zero to a connected client.
+This page is the reference.
 
 ## Commands
 

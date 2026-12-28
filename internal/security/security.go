@@ -299,7 +299,7 @@ func AuthChannelBinding(state tls.ConnectionState) ([]byte, error) {
 
 // DecodeFingerprint decodes a base64 (RawStdEncoding) SHA-256 fingerprint,
 // tolerating the standard StdEncoding form as well. A valid pin always decodes
-// to exactly 32 bytes; anything else is rejected here so a malformed pin is a
+// to exactly 32 bytes. Anything else is rejected here so a malformed pin is a
 // clear local error instead of a mid-handshake mismatch.
 func DecodeFingerprint(pin string) ([]byte, error) {
 	if b, err := base64.RawStdEncoding.DecodeString(pin); err == nil {

@@ -412,7 +412,7 @@ certificate (and thus system trust) is unaffected unless `deploy/docker/data/cer
 was also reset.
 
 Optional environment variables: `UMBRALINK_ROLE` (`server` (default) or
-`client` - selects the role; see the [Client](#client) configuration table for
+`client` - selects the role. See the [Client](#client) configuration table for
 the client-specific vars), `UMBRALINK_UID` / `UMBRALINK_GID` (default
 `1000`), `UMBRALINK_DATA_DIR` (default `/data`), `UMBRALINK_DOMAIN` (domain
 the in-process ACME manages. Default `vpn.example.com`),

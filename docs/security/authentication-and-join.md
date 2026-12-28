@@ -136,7 +136,7 @@ Source: `Server.handleSession`, `Server.register`,
    server-name-changed sessions (see [access-control.md](access-control.md)).
 5. On success the server sends `AuthResult{OK, ClientIP, ServerName}`. The
    client records `ServerName` (used later to identify the only plaintext
-   server endpoint; see [trust-model.md](trust-model.md)).
+   server endpoint. See [trust-model.md](trust-model.md)).
 
 ## Step 7 - Join requests (onboarding)
 

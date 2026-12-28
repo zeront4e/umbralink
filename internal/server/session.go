@@ -379,7 +379,7 @@ func (s *Server) verifyAuth(auth protocol.Auth, nonce, channelBinding []byte, cf
 	// not reveal whether a claimed name is registered. Only after the
 	// requester has proven possession of the registered client's private key
 	// (signature verified against the configured key) do detailed errors go
-	// back on the default path; everything else is dropped silently. On the
+	// back on the default path. Everything else is dropped silently. On the
 	// join path, possession of the token is the pre-authentication, so
 	// protocol replies stay there.
 	dropOr := func(err error) error {

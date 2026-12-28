@@ -267,7 +267,7 @@ type ServerConfig struct {
 	// local IP must live in (default 127.0.42.0/24).
 	Subnet string `yaml:"subnet,omitempty"`
 	// LocalIP is the local loopback IP the server itself maps to on clients
-	// (must be inside the configured subnet; when unset it defaults to the
+	// (must be inside the configured subnet. When unset it defaults to the
 	// first usable address of the subnet, 127.0.42.1 for the default).
 	LocalIP string    `yaml:"local-ip,omitempty"`
 	TLS     TLSConfig `yaml:"tls,omitempty"`

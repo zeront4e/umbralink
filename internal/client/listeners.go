@@ -428,7 +428,7 @@ func (m *listenerMgr) handleTCPConn(conn net.Conn, peerID string, port int, key 
 	case m.connSem <- struct{}{}:
 		defer func() { <-m.connSem }()
 	default:
-		m.c.log.Printf("too many concurrent tunnels to %s:%d; closing local connection", peerID, port)
+		m.c.log.Printf("too many concurrent tunnels to %s:%d. Closing local connection", peerID, port)
 		return
 	}
 

@@ -50,7 +50,7 @@ step by step with the source files and functions where it happens.
   stream and UDP datagram, and rewrites the source field.
 * Make the client send client-to-client traffic in plaintext: the only
   plaintext endpoint is the server identity learned over TLS, with an empty
-  key and no trust-store pin; everything else fails closed.
+  key and no trust-store pin. Everything else fails closed.
 
 ### What manual verification adds
 

@@ -197,7 +197,7 @@ in `internal/protocol/protocol.go`.
   timing, sizes, and the fact that traffic exists.
 * Does not protect against a malicious **peer** (the peer holds the same pair
   secret) or against a malicious server substituting an **unverified** peer's
-  key (use manual verification/pinning; see [trust-model.md](trust-model.md)).
+  key (use manual verification/pinning. See [trust-model.md](trust-model.md)).
 * Does not protect server-hosted services (deliberately server-visible).
 * A relay can always drop, delay, or truncate traffic (truncation is detected,
   not prevented).

@@ -24,7 +24,7 @@
 //     payload each.
 //
 // All confidentiality and integrity is provided by the underlying
-// TLS 1.3/QUIC transport; this package only provides structure.
+// TLS 1.3/QUIC transport. This package only provides structure.
 package protocol
 
 import (

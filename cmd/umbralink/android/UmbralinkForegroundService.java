@@ -49,7 +49,7 @@ import java.io.File;
  * app. The actions are private to this app, but exporting a service with an
  * intent filter would still let any app start it, so onStartCommand rejects
  * every caller whose uid is not the app's own (the C bridge runs under the
- * app uid; anything else, including the adb shell uid, is refused).
+ * app uid. Anything else, including the adb shell uid, is refused).
  */
 public class UmbralinkForegroundService extends Service {
     public static final String ACTION_START = "io.umbralink.action.FOREGROUND_START";

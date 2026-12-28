@@ -118,8 +118,8 @@ In the job that already builds the APK (it has the Android build-tools and the
    the copied APK and `icons/<package>.png`, and self-checks the signed JARs.
 3. Upload `fdroid-site` (artifact `fdroid-repo`). Skip this for prereleases.
 4. In a `publish-fdroid` job (`needs: [build-android-job, release]`, only for
-   stable releases. `permissions: pages: write` + `id-token: write`;
-   `environment: github-pages`; `concurrency: group: pages`): download the
+   stable releases. `permissions: pages: write` + `id-token: write`,
+   `environment: github-pages`, `concurrency: group: pages`): download the
    artifact to `fdroid-site`, then `actions/configure-pages`,
    `actions/upload-pages-artifact` (path `fdroid-site`), `actions/deploy-pages`.
    Pin the actions to full commit SHAs like the rest of the workflow.

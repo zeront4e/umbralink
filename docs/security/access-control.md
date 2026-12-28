@@ -123,7 +123,7 @@ Source: `internal/server/server.go` (`acceptClientDatagrams`,
    client-to-client), and sends via the target's WebTransport session.
 5. Clients accept forwarded datagrams only for their exposed UDP services and
    require E2E decryption (for client peers) or authenticated server control
-   responses; see [end-to-end-encryption.md](end-to-end-encryption.md).
+   responses. See [end-to-end-encryption.md](end-to-end-encryption.md).
 
 ## Step 6 - Notifications and reachability status
 

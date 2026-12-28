@@ -71,7 +71,7 @@ Source: `internal/client/trust.go`, `internal/client/peerinfo.go`,
 
 Server-hosted services terminate at the server and are visible to it by
 design. Access to them is controlled by server config (see
-[access-control.md](access-control.md)); verifying a peer does not encrypt
+[access-control.md](access-control.md)). Verifying a peer does not encrypt
 server-hosted traffic.
 
 ## Residual risks / limits
@@ -86,7 +86,7 @@ server-hosted traffic.
   **unverified** peer's service as its own. A pinned/verified peer name is
   never treated as the plaintext server endpoint (`isServerPeer` checks the
   pin).
-* **Local trust store:** `trust.json` is user-owned and mode `0600`; a local
+* **Local trust store:** `trust.json` is user-owned and mode `0600`. A local
   attacker with the same user privileges can modify it (and process memory).
   See [local-data-protection.md](local-data-protection.md).
 * **Verification is manual only:** no automatic trust-on-first-use. Manual

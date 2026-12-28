@@ -489,7 +489,7 @@ func (a *App) changeDataDir(dir string) {
 	a.notifyServiceSounds = copyStringMap(prefs.NotificationServiceSounds)
 	a.notifyDefaultSound = prefs.NotificationDefaultSound
 	a.warnedChanged = make(map[string]bool)
-	// The unlocked keypair belonged to the previous data directory; the new
+	// The unlocked keypair belonged to the previous data directory. The new
 	// directory's identity must be unlocked (or generated) on its own.
 	a.identity = nil
 
