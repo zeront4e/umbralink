@@ -23,8 +23,9 @@ workflows in [`.github/workflows/`](../.github/workflows/) do the work:
      **`:latest`** (public, plus a `:<sha>` tag);
    * **F-Droid repository** - stable releases are added to the project's custom
      F-Droid repository on GitHub Pages (`https://zeront4e.github.io/umbralink`,
-     files under `/fdroid/repo/`), built and signed by the standalone
-     [`tools/fdroidrepo`](../tools/fdroidrepo/README.md) tool in the Android job
+     files under `/fdroid/repo/`), built and signed by the vendored
+     [`easy-fdroid-repo`](https://github.com/zeront4e/easy-fdroid-repo) binary
+     in `tools/easy-fdroid-repo/` in the Android job
      and deployed by the `publish-fdroid` job;
    * a **`CHECKSUMS.txt`** of every uploaded artifact.
 
@@ -71,7 +72,7 @@ Pages. Before the first stable release that should publish it:
    once (output stays in the gitignored `fdroid-repo-signing/`):
 
    ```sh
-   ./tools/fdroidrepo/scripts/setup-key.sh --out ./fdroid-repo-signing
+   scripts/setup-key.sh --out ./fdroid-repo-signing  # from a clone of https://github.com/zeront4e/easy-fdroid-repo
    ```
 
    Add the two printed base64 values as GitHub Actions secrets
@@ -92,7 +93,10 @@ Pages. Before the first stable release that should publish it:
    [`build/fdroid/app.json`](../build/fdroid/app.json), the icon is
    `build/assets/umbralink-icon.png`.
 
-The `tools/fdroidrepo` tool is a standalone Go module
-(`github.com/zeront4e/fdroidrepo`) and works for any Android app - see
-[its README](../tools/fdroidrepo/README.md) and the agent skill under
-`tools/fdroidrepo/skill/`.
+The F-Droid tool is the standalone `easy-fdroid-repo` project
+(`github.com/zeront4e/easy-fdroid-repo`), vendored here as a committed
+linux/amd64 binary in `tools/easy-fdroid-repo/` (see its `VERSION` file) so
+release CI never builds or downloads it. See
+[its README](https://github.com/zeront4e/easy-fdroid-repo) and the agent
+skill under `skill/` there. To update the vendored binary, follow the
+skill's update procedure (checksum-verified download, then commit).

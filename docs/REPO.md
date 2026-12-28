@@ -20,8 +20,9 @@ internal/keepalive/             background keep-alive on Android (wake lock + ba
 internal/platform/              native hooks (Android) with portable fallbacks
 internal/version/               name/version (overridable via -ldflags)
 tools/                          Go build helpers (apkpatch, manifestpatch - run via `go run`) and
-                                fdroidrepo - standalone tool/module (github.com/zeront4e/fdroidrepo) that
-                                builds and signs the custom F-Droid repository (+ its README and skill/)
+                                easy-fdroid-repo/ - vendored linux/amd64 binary (VERSION file) of the
+                                standalone easy-fdroid-repo project that builds and signs the custom
+                                F-Droid repository; updated by checksum-verified download, never built here
 docs/SERVER.md                  server reference: commands, TLS, auth, join requests, web UI, config
 docs/CLIENT.md                  client reference: identity, flags, keep-alive, log, cert pinning
 docs/security/                  security overview (SECURITY.md) + per-mechanism step-by-step docs

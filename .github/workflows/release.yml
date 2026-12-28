@@ -6,7 +6,8 @@ name: Release
 # APK (version-suffixed), and the Docker image (published to ghcr.io) - then
 # opens a GitHub release with all the commits since the previous release.
 # Stable releases also publish the APK to the custom F-Droid repository
-# (GitHub Pages: tools/fdroidrepo generates and signs the index; see README).
+# (GitHub Pages: the vendored easy-fdroid-repo binary generates and signs
+# the index; see README).
 
 on:
   push:
@@ -248,11 +249,13 @@ jobs:
           if-no-files-found: error
 
       # Build the custom F-Droid repository (index-v2 + index-v1 + signed
-      # entry.jar/index-v1.jar + the APK copy) with the standalone
-      # tools/fdroidrepo tool. Only stable releases go into the F-Droid
-      # repository. The repository index is signed with the dedicated key from
-      # the FDROID_REPO_KEY / FDROID_REPO_CERT repository secrets (generate
-      # them once with ./tools/fdroidrepo/scripts/setup-key.sh). The site is
+      # entry.jar/index-v1.jar + the APK copy) with the vendored
+      # tools/easy-fdroid-repo binary (release 1.0.0 of
+      # github.com/zeront4e/easy-fdroid-repo, committed - no build or
+      # download at release time). Only stable releases go into the
+      # F-Droid repository. The repository index is signed with the dedicated
+      # key from the FDROID_REPO_KEY / FDROID_REPO_CERT repository secrets
+      # (generate them once with scripts/setup-key.sh from that repo). The site is
       # deployed by the publish-fdroid job at
       # https://<owner>.github.io/<repo>, so the repo files live under
       # /fdroid/repo/ (the F-Droid client appends /fdroid/repo to the URL a
@@ -273,7 +276,7 @@ jobs:
           set +x
           set -euo pipefail
           if [ -z "${FDROID_REPO_KEY}" ] || [ -z "${FDROID_REPO_CERT}" ]; then
-            echo "::error::F-Droid repository secrets are missing (FDROID_REPO_KEY, FDROID_REPO_CERT). Run ./tools/fdroidrepo/scripts/setup-key.sh and add both secrets under Settings -> Secrets and variables -> Actions (see README, Releasing)."
+            echo "::error::F-Droid repository secrets are missing (FDROID_REPO_KEY, FDROID_REPO_CERT). Run scripts/setup-key.sh from https://github.com/zeront4e/easy-fdroid-repo and add both secrets under Settings -> Secrets and variables -> Actions (see README, Releasing)."
             exit 1
           fi
           SIGN_DIR="$RUNNER_TEMP/fdroid-signing"
@@ -288,8 +291,9 @@ jobs:
           unset FDROID_REPO_KEY FDROID_REPO_CERT
           export JAVA_HOME="$PWD/third_party/jdk"
           export PATH="$JAVA_HOME/bin:$PATH"
-          go -C tools/fdroidrepo build -o "$RUNNER_TEMP/fdroidrepo" .
-          "$RUNNER_TEMP/fdroidrepo" add \
+          # Vendored binary: fail loudly if it is missing or does not run.
+          tools/easy-fdroid-repo/easy-fdroid-repo version
+          tools/easy-fdroid-repo/easy-fdroid-repo add \
             --repo-dir fdroid-site/fdroid/repo \
             --address "https://${REPO_OWNER}.github.io/${REPO_NAME}/fdroid/repo" \
             --apk "dist/umbralink-android-arm64-v${VERSION}.apk" \

@@ -45,7 +45,7 @@ tag is created (or you run a workflow by hand).
 |---|---|---|---|
 | `ANDROID_SIGNING_KEY` | `./build/setup-signing-key.sh` | *Build Android APK* | job fails loudly (a release must not ship debug-signed) |
 | `ANDROID_SIGNING_CERT` | same | same | same |
-| `FDROID_REPO_KEY` | `./tools/fdroidrepo/scripts/setup-key.sh` | *Build F-Droid repository* (stable releases only) | the F-Droid step `exit 1`s and the *Create GitHub release* job never runs |
+| `FDROID_REPO_KEY` | `scripts/setup-key.sh` from https://github.com/zeront4e/easy-fdroid-repo | *Build F-Droid repository* (stable releases only) | the F-Droid step `exit 1`s and the *Create GitHub release* job never runs |
 | `FDROID_REPO_CERT` | same | same | same |
 
 Both setup scripts print the ready-to-paste `gh secret set …` commands (and
